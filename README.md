@@ -12,9 +12,19 @@ Pensé pour les élèves et les professeurs de sciences et de technologie, du co
 
 ![PDF DUO](docs/captures/interface-schema.jpg)
 
-## Fonctions (version 1.3.3)
+## Fonctions (version 1.3.4)
 
-**Nouveau en 1.3.3** :
+**Nouveau en 1.3.4** :
+- **Plusieurs PDF ouverts en même temps**, dans des onglets ; *Fichier › Fermer le document* (Ctrl+W) sans quitter PDF DUO.
+- **Assembler des pages** de plusieurs PDF (*menu Pages*) : un seul document (pages mises bout à bout) ou un dossier technique
+  (signets et sommaire) ; les pages se choisissent en cliquant sur leurs vignettes, le résultat s'ouvre dans un nouvel onglet.
+- **Robotique** : ESP32-S3, ESP32 DevKit et Raspberry Pi Pico avec le nom de chaque broche en couleur, afficheur LCD 1602 I2C,
+  carte d'extension à borniers, et tout le kit de démarrage ESP32 (moteur pas à pas, 7 segments, clavier 4×4, RFID, MPU-6050…).
+- **Nouvelle bibliothèque Automates programmables** : type Zelio, LOGO et Millenium 3 (vues génériques et réelles),
+  mini automate RX03T, automate industriel ESP32-S3 8 relais ; alimentation 24 V DC, 24 V AC ou 230 V AC au choix,
+  bornes raccordables. Détail : `NOUVEAUTES-1.3.4.txt`.
+
+*En 1.3.3* :
 - **Loupe de traduction** (🔍 Traduire, Ctrl+L) : le paragraphe sous la souris est traduit dans la langue de l'élève et lu
   à voix haute (🔊) ; onglet *Écrire* : l'élève écrit dans sa langue, la réponse est traduite au fil de la frappe et s'insère
   dans la page. En ligne, ou hors ligne après un téléchargement unique des langues (une cinquantaine de langues).
@@ -25,7 +35,7 @@ Pensé pour les élèves et les professeurs de sciences et de technologie, du co
   réglables dans *Propriétés* comme le multimètre, l'oscilloscope et les équipements à états.
 - **Correcteur d'orthographe en 11 langues** (grec, russe, ukrainien, arabe et albanais en plus) et langue reconnue pour chaque paragraphe.
 - Interface, installeur et notice en **12 langues** avec l'**albanais** (Shqip) ; mode présentation : boutons ◀ ▶ pour replier
-  les palettes, zoom conservé. Détail : `NOUVEAUTES-1.3.3.txt`.
+  les palettes, zoom conservé.
 
 *En 1.3.2* : 11 langues avec changement immédiat (menu 🌐), recherche de mise à jour au démarrage, aimantation des bornes,
 bornier X1, contacteur unipolaire, bibliothèques soins infirmiers, cuisine, service en salle, couture, structure réseau,
