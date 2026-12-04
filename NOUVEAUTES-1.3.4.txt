@@ -1,0 +1,34 @@
+PDF DUO 1.3.4 — nouveautés
+
+• Plusieurs documents ouverts en même temps, dans des onglets au-dessus de la page
+  - Fichier › Ouvrir : on peut choisir plusieurs fichiers d'un coup ; chacun s'ouvre dans son onglet.
+    Un PDF glissé sur la fenêtre s'ouvre aussi dans un nouvel onglet.
+  - Fichier › Fermer le document (Ctrl+W) ou la croix de l'onglet : ferme le document sans quitter PDF DUO.
+  - Chaque onglet garde ses dessins, son annuler / rétablir, son zoom et sa page.
+  - En quittant, PDF DUO propose d'enregistrer chaque document modifié.
+• Assembler des pages de plusieurs PDF en un seul document (menu Pages), deux possibilités :
+  - « Un seul document » : les pages choisies, mises bout à bout, sans sommaire ;
+  - « Dossier technique » : un signet par fichier et une page de sommaire cliquable au début.
+  Les documents ouverts sont déjà dans la liste ; on choisit les pages de chacun en cliquant sur leurs vignettes
+  (un clic prend la page, un nouveau clic la retire ; rien de coché = toutes les pages).
+  Le résultat s'ouvre dans un nouvel onglet, prêt à être enregistré.
+• Bibliothèque Robotique : cartes avec le nom de chaque broche dans une étiquette de couleur
+  (alimentation en rouge, GND en noir, RST / EN en rose, TX / RX en violet), les fils s'accrochent aux broches :
+  ESP32-S3 DevKitC-1 (2 × 22), ESP32-S3 WROOM avec connecteur caméra (2 × 20), ESP32 DevKit (2 × 15),
+  Raspberry Pi Pico / Pico W (2 × 20), afficheur LCD 1602 avec module I2C (GND, VCC, SDA, SCL),
+  carte d'extension à borniers pour Arduino Nano, Raspberry Pi Pico et ESP32.
+• Le contenu du kit de démarrage ESP32 : moteur pas à pas 28BYJ-48 et sa carte ULN2003, moteur avec hélice,
+  afficheurs 7 segments (1 et 4 chiffres), LED RGB, récepteur et télécommande infrarouges, clavier 4 × 4,
+  lecteur RFID avec badge, accéléromètre-gyroscope MPU-6050, module d'alimentation pour plaque d'essai,
+  registre à décalage 74HC595, capteur d'inclinaison, buzzer passif, transistor NPN, diode, câble USB.
+• Nouvelle bibliothèque Automates programmables (bornes raccordables, repère A1) :
+  - relais programmable type Zelio : 8 entrées / 4 sorties et 12 entrées / 8 sorties relais ;
+  - module logique type LOGO : 8 entrées / 4 sorties, et 12 entrées / 8 sorties (module de base + extension) ;
+  - alimentation au choix dans les propriétés : 24 V DC, 24 V AC ou 230 V AC (bornes +/− ou L/N mises à jour) ;
+  - mini automate RX03T : 8 entrées X00-X07, 7 sorties Y00-Y06, 12-24 V DC ;
+  - automate industriel ESP32-S3 : 8 entrées TOR, 8 sorties relais (NO, COM, NC), Wi-Fi, Ethernet, RS485.
+  - en plus des dessins génériques, des vues plus réelles (sans logo) : type Zelio 6 E / 4 S et 16 E / 10 S,
+    type LOGO 8 E / 4 S et 12 E / 8 S, type Millenium 3 8 E / 4 S et 12 E / 8 S, avec la même alimentation au choix.
+• Notice d'utilisation (F1) et notice du site refaites dans les 12 langues : nouveaux chapitres onglets,
+  assemblage de pages, robotique (cartes et kit ESP32) et automates programmables, avec leurs captures.
+• Toutes ces nouveautés sont traduites dans les 12 langues de l'interface.
