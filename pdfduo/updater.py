@@ -115,7 +115,7 @@ class Updater(QObject):
         if not url:
             QDesktopServices.openUrl(QUrl(PAGE_URL))
             return
-        if hasattr(self.win, "maybe_save") and not self.win.maybe_save():
+        if hasattr(self.win, "maybe_save_all") and not self.win.maybe_save_all():
             return
         req = QNetworkRequest(QUrl(url))
         req.setRawHeader(b"User-Agent", b"PDF-DUO")

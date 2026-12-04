@@ -527,7 +527,8 @@ class PItem(QGraphicsItem):
             return
         u = self.sym_unit()
         sw_units = self.d["sw"] / u
-        key = (s.id, repr(sorted((self.d.get("params") or {}).items())), self.d["color"], round(sw_units, 3))
+        from .i18n import LANG     # textes écrits sur certains appareils : dans la langue de l'interface
+        key = (s.id, repr(sorted((self.d.get("params") or {}).items())), self.d["color"], round(sw_units, 3), LANG)
         r = _svg_cache.get(key)
         if r is None:
             r = QSvgRenderer(QByteArray(s.svg(self.d["color"], sw_units, self.d.get("params")).encode()))

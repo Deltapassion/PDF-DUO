@@ -2772,6 +2772,7 @@ _reorder("Prothésiste dentaire", ["dent_fdi_sup", "dent_fdi_inf", "dent_incisiv
 from . import symbols_v130  # noqa: E402,F401
 from . import symbols_soins  # noqa: E402,F401
 from . import symbols_v132  # noqa: E402,F401
+from . import symbols_v134  # noqa: E402,F401
 
 # ---------------------------------------------------------------- repères et tailles par défaut
 DEFAULT_LABELS = {
@@ -2793,6 +2794,8 @@ DEFAULT_SCALES = {"conv_fibre": 1.5, "chassis_conv": 1.5, "switch_poe": 1.5, "ca
                   "barrette_etoile": 2.0, "multimetre": 1.6, "pince_amperemetrique": 1.6, "wattmetre_app": 1.4, "megohmmetre": 1.6, "oscilloscope": 1.6, "gbf": 1.6, "alim_stab": 1.6,
                   "pile9v": 1.4, "pile15": 1.4, "pile45": 1.4,
                   "pvt_panneau": 1.0, "pvt_regulateur": 1.0, "pvt_batterie": 1.0, "pvt_onduleur": 1.0}
+DEFAULT_SCALES.update(symbols_v134.SCALES)
+DEFAULT_LABELS.update(symbols_v134.LABELS)
 for _x in SYMBOLS:
     _x.default_label = DEFAULT_LABELS.get(_x.id, "")
     _x.default_scale = DEFAULT_SCALES.get(_x.id, 1.0)

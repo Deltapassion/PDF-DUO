@@ -23,7 +23,7 @@ from PySide6.QtWidgets import (QFontComboBox, QAbstractItemView, QApplication, Q
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QListView, QListWidget,
                                QListWidgetItem, QMainWindow, QMenu, QMessageBox, QPlainTextEdit,
                                QProgressDialog, QPushButton, QScrollArea, QSpinBox, QTableWidget,
-                               QTableWidgetItem, QToolBar, QToolButton, QVBoxLayout, QWidget)
+                               QTableWidgetItem, QTabBar, QToolBar, QToolButton, QVBoxLayout, QWidget)
 
 from . import convert
 from .i18n import T
@@ -36,7 +36,7 @@ from . import nodes as ND
 CATEGORIES = SYM_CATEGORIES + ND.CATEGORIES
 
 APP_NAME = "PDF DUO"
-APP_VERSION = "1.3.3"
+APP_VERSION = "1.3.4"
 SITE_URL = "https://deltapassion.github.io/PDF-DUO/"
 RELEASES_URL = "https://github.com/Deltapassion/PDF-DUO/releases/latest"
 KOFI_URL = "https://ko-fi.com/djlatinjazz"
@@ -973,6 +973,8 @@ class View(QGraphicsView):
             f = url.toLocalFile()
             if f.lower().endswith(convert.IMAGE_EXT):
                 self.mw.insert_image_file(f, sp)
+            elif f.lower().endswith((".pdf",) + tuple(convert.OFFICE_EXT)):
+                self.mw.open_file(f)            # un onglet de plus
             else:
                 self.mw.open_file(f)
             break
@@ -1032,7 +1034,24 @@ class MainWindow(QMainWindow):
         self.scene = Scene()
         self.view = View(self)
         self.view.setScene(self.scene)
-        self.setCentralWidget(self.view)
+        # plusieurs documents ouverts : une barre d'onglets au-dessus de la page
+        self.tabbar = QTabBar()
+        self.tabbar.setTabsClosable(True)
+        self.tabbar.setMovable(True)
+        self.tabbar.setDocumentMode(True)
+        self.tabbar.setExpanding(False)
+        self.tabbar.setElideMode(Qt.ElideMiddle)
+        self.tabbar.setUsesScrollButtons(True)
+        central = QWidget()
+        cl = QVBoxLayout(central)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        cl.addWidget(self.tabbar)
+        cl.addWidget(self.view, 1)
+        self.setCentralWidget(central)
+        self.tabs, self.tab_idx = [], -1
+        self.title_hint = None      # nom affiché d'un document pas encore enregistré (ex. Word converti)
+        self.blank = False          # page blanche de départ : remplacée par le premier fichier ouvert
         self.doc = None
         self.path = None
         self.page_items = []
@@ -1058,7 +1077,11 @@ class MainWindow(QMainWindow):
         self.scene.selectionChanged.connect(self.sync_text_palette)
         self.scene.selectionChanged.connect(self._presentation_props)
         self.resize(1400, 900)
+        self._default_denom = self.scene.plan_denom
         self.new_doc(PAPER["A4 portrait"], 1, ask=False)
+        self.tabbar.currentChanged.connect(self._tab_changed)
+        self.tabbar.tabMoved.connect(self._tab_moved)
+        self.tabbar.tabCloseRequested.connect(self.close_tab)
 
     # ------------------------------------------------------------------ interface
     def build_ui(self):
@@ -1077,6 +1100,7 @@ class MainWindow(QMainWindow):
         m = mb.addMenu(T("&Fichier"))
         act(m, T("Nouveau…"), lambda: self.new_doc(), "Ctrl+N")
         act(m, T("Ouvrir… (PDF, Word, ODT, images)"), self.open_dialog, "Ctrl+O")
+        act(m, T("Fermer le document"), lambda: self.close_tab(), "Ctrl+W")
         self.recent_menu = m.addMenu(T("Fichiers récents"))
         self.update_recent()
         m.addSeparator()
@@ -1160,7 +1184,8 @@ class MainWindow(QMainWindow):
         act(m, T("Diviser en un fichier par page…"), self.page_split)
         act(m, T("Extraire la page affichée…"), self.page_extract_current)
         m.addSeparator()
-        act(m, T("Assembler des PDF (dossier technique)…"), self.assemble_pdfs)
+        act(m, T("Assembler des pages de plusieurs PDF en un seul document…"), lambda: self.assemble_pdfs("simple"))
+        act(m, T("Créer un dossier technique (signets et sommaire)…"), lambda: self.assemble_pdfs("dossier"))
         act(m, T("Reconnaître le texte (OCR)…"), self.ocr_dialog)
 
         m = mb.addMenu(T("&Insertion"))
@@ -1896,21 +1921,18 @@ class MainWindow(QMainWindow):
     def rebuild_window(self):
         if getattr(self, "presenting", False):
             self.toggle_presentation(False)
-        state = dict(doc=self.doc, path=self.path, items=self.gather_items(), denom=self.scene.plan_denom,
-                     dirty=self.is_dirty(), page=self.current_page())
+        self.tabs[self.tab_idx] = self._capture_tab()
+        page = self.current_page()
         self.settings.setValue("geometry", self.saveGeometry())
         self.settings.setValue("state", self.saveState(4))
         w = MainWindow()
         w.restoreGeometry(self.saveGeometry())
-        w.set_document(state["doc"], state["path"], state["items"], state["denom"])
-        if state["dirty"]:
-            w.saved_idx = -2                    # le document reste « modifié »
-            w.update_title()
+        w._adopt_tabs(self.tabs, self.tab_idx)  # tous les documents ouverts, avec leurs modifications
         if self.isMaximized():
             w.showMaximized()
         else:
             w.show()
-        QTimer.singleShot(50, lambda p=state["page"]: w.goto_page(p))
+        QTimer.singleShot(50, lambda p=page: w.goto_page(p))
         _WINDOWS.append(w)
         self._skip_close_check = True
         self.close()
@@ -3358,9 +3380,190 @@ class MainWindow(QMainWindow):
     def is_dirty(self):
         return self.undo_idx != self.saved_idx
 
+    def doc_name(self):
+        if self.path:
+            return os.path.basename(self.path)
+        return self.title_hint or T("Sans titre")
+
     def update_title(self):
-        name = os.path.basename(self.path) if self.path else "Sans titre"
+        name = self.doc_name()
         self.setWindowTitle(f"{'• ' if self.is_dirty() else ''}{name} — {APP_NAME}")
+        if 0 <= self.tab_idx < self.tabbar.count():
+            self.tabbar.setTabText(self.tab_idx, ("• " if self.is_dirty() else "") + name)
+            self.tabbar.setTabToolTip(self.tab_idx, self.path or name)
+
+    # ------------------------------------------------------------------ onglets (plusieurs documents)
+    def _capture_tab(self):
+        """État complet du document affiché (pour passer à un autre onglet)."""
+        ed = getattr(self.view, "inline", None)
+        if ed is not None:
+            try:
+                ed.finish()
+            except Exception:
+                pass
+        if self.view.temp is not None or self.view.ghost is not None:
+            self.set_tool("select")
+        self.view.cancel_temp()
+        if self.doc is not None:
+            self.commit()
+        c = self.view.mapToScene(self.view.viewport().rect().center())
+        return dict(doc=self.doc, path=self.path, title_hint=self.title_hint, hf=self.hf, denom=self.scene.plan_denom,
+                    undo_stack=self.undo_stack, undo_idx=self.undo_idx, saved_idx=self.saved_idx,
+                    zoom=self.view.zoom(), center=(c.x(), c.y()), blank=self.blank)
+
+    def _load_tab(self, st):
+        self.view.cancel_temp()
+        self.scene.clearSelection()
+        self.doc, self.path, self.title_hint, self.hf = st["doc"], st["path"], st.get("title_hint"), st.get("hf")
+        self.blank = st.get("blank", False)
+        self.scene.plan_denom = st["denom"]
+        self.scale_combo.blockSignals(True)
+        self.scale_combo.setCurrentText(str(st["denom"]))
+        self.scale_combo.blockSignals(False)
+        self.update_grid_step()
+        for it in self.items():
+            self.scene.removeItem(it)
+        self.layout_pages()
+        self.undo_stack, self.undo_idx, self.saved_idx = st["undo_stack"], st["undo_idx"], st["saved_idx"]
+        self._n_fields = -1
+        if 0 <= self.undo_idx < len(self.undo_stack):
+            self.restore_items(json.loads(self.undo_stack[self.undo_idx][1]))
+        self.update_title()
+        self.refresh_props()
+        z, c = st.get("zoom"), st.get("center")
+        if z:
+            self.view.set_zoom(z)
+            self.view.centerOn(QPointF(*c))
+
+    def _tab_dirty(self, i):
+        if i == self.tab_idx:
+            return self.is_dirty()
+        st = self.tabs[i]
+        return st["undo_idx"] != st["saved_idx"]
+
+    def _tab_label(self, st):
+        name = os.path.basename(st["path"]) if st["path"] else (st.get("title_hint") or T("Sans titre"))
+        return ("• " if st["undo_idx"] != st["saved_idx"] else "") + name
+
+    def _tab_changed(self, i):
+        if i < 0 or i == self.tab_idx or i >= len(self.tabs):
+            return
+        if 0 <= self.tab_idx < len(self.tabs):
+            self.tabs[self.tab_idx] = self._capture_tab()
+        self.tab_idx = i
+        self._load_tab(self.tabs[i])
+
+    def _tab_moved(self, a, b):
+        self.tabs.insert(b, self.tabs.pop(a))
+        self.tab_idx = self.tabbar.currentIndex()
+
+    def _new_tab_slot(self):
+        """Prépare un onglet pour un nouveau document (la page blanche de départ est simplement remplacée)."""
+        if self.tabs and self.blank and self.path is None and not self.is_dirty():
+            return
+        if self.tabs:
+            self.tabs[self.tab_idx] = self._capture_tab()
+        self.tabs.append(None)
+        self.tab_idx = len(self.tabs) - 1
+        self.tabbar.blockSignals(True)
+        self.tabbar.addTab("")
+        self.tabbar.setCurrentIndex(self.tab_idx)
+        self.tabbar.blockSignals(False)
+        self.scene.plan_denom = self._default_denom
+        self.scale_combo.blockSignals(True)
+        self.scale_combo.setCurrentText(str(self._default_denom))
+        self.scale_combo.blockSignals(False)
+        self.update_grid_step()
+        self.hf = None
+
+    def switch_to_tab(self, i):
+        if 0 <= i < len(self.tabs) and i != self.tab_idx:
+            self.tabbar.setCurrentIndex(i)
+
+    def find_tab(self, path):
+        norm = os.path.normcase(os.path.abspath(path))
+        for i in range(len(self.tabs)):
+            p = self.path if i == self.tab_idx else self.tabs[i]["path"]
+            if p and os.path.normcase(os.path.abspath(p)) == norm:
+                return i
+        return -1
+
+    def close_tab(self, i=None):
+        """Ferme un document sans quitter PDF DUO (le dernier est remplacé par une page blanche)."""
+        i = self.tab_idx if i is None else i
+        if not (0 <= i < len(self.tabs)):
+            return False
+        self.switch_to_tab(i)
+        if not self.maybe_save():
+            return False
+        if len(self.tabs) == 1:
+            self.saved_idx = self.undo_idx
+            self.blank, self.path = True, None
+            self.new_doc(PAPER["A4 portrait"], 1, ask=False)
+            return True
+        del self.tabs[i]
+        self.tabbar.blockSignals(True)
+        self.tabbar.removeTab(i)
+        j = min(i, len(self.tabs) - 1)
+        self.tabbar.setCurrentIndex(j)
+        self.tabbar.blockSignals(False)
+        self.tab_idx = j
+        self._load_tab(self.tabs[j])
+        return True
+
+    def maybe_save_all(self):
+        """Avant de quitter : propose d'enregistrer chaque document modifié."""
+        for i in range(len(self.tabs)):
+            if self._tab_dirty(i):
+                self.switch_to_tab(i)
+                if not self.maybe_save():
+                    return False
+        return True
+
+    def open_documents(self):
+        """[(index, nom, nombre de pages)] des documents ouverts (pour l'assemblage)."""
+        out = []
+        for i in range(len(self.tabs)):
+            if i == self.tab_idx:
+                out.append((i, self.doc_name(), len(self.doc) if self.doc else 0, self.blank and not self.is_dirty()))
+            else:
+                st = self.tabs[i]
+                name = os.path.basename(st["path"]) if st["path"] else (st.get("title_hint") or T("Sans titre"))
+                out.append((i, name, len(st["doc"]), st.get("blank") and st["undo_idx"] == st["saved_idx"]))
+        return out
+
+    def tab_pdf_bytes(self, i):
+        """PDF d'un onglet avec tout ce qui y est dessiné (sans changer d'onglet si rien n'y est dessiné)."""
+        if i == self.tab_idx:
+            return self.build_output()
+        st = self.tabs[i]
+        items = json.loads(st["undo_stack"][st["undo_idx"]][1]) if st["undo_stack"] else {}
+        from . import hf as HF
+        if not any(items.values()) and not HF.active(st.get("hf")):
+            return st["doc"].tobytes()
+        cur = self.tab_idx
+        self.setUpdatesEnabled(False)
+        try:
+            self.switch_to_tab(i)
+            data = self.build_output()
+            self.switch_to_tab(cur)
+        finally:
+            self.setUpdatesEnabled(True)
+        return data
+
+    def _adopt_tabs(self, tabs, idx):
+        """Reprend les documents d'une autre fenêtre (changement de langue)."""
+        self.tabs = list(tabs)
+        self.tabbar.blockSignals(True)
+        while self.tabbar.count():
+            self.tabbar.removeTab(0)
+        for st in self.tabs:
+            k = self.tabbar.addTab(self._tab_label(st))
+            self.tabbar.setTabToolTip(k, st["path"] or "")
+        self.tabbar.setCurrentIndex(idx)
+        self.tabbar.blockSignals(False)
+        self.tab_idx = idx
+        self._load_tab(self.tabs[idx])
 
     # ------------------------------------------------------------------ documents
     def maybe_save(self):
@@ -3372,11 +3575,15 @@ class MainWindow(QMainWindow):
             return self.save()
         return r == QMessageBox.Discard
 
-    def set_document(self, doc, path=None, items=None, denom=None, hf=None):
+    def set_document(self, doc, path=None, items=None, denom=None, hf=None, new_tab=False, title_hint=None, blank=False):
+        if new_tab or not self.tabs:
+            self._new_tab_slot()
         self.view.cancel_temp()
         self.doc = doc
         self.path = path
         self.hf = hf
+        self.title_hint = title_hint
+        self.blank = blank
         if denom:
             self.scene.plan_denom = denom
             self.scale_combo.blockSignals(True)
@@ -3397,8 +3604,6 @@ class MainWindow(QMainWindow):
 
     def new_doc(self, size=None, n=None, ask=True):
         if ask:
-            if not self.maybe_save():
-                return
             dlg = QDialog(self)
             dlg.setWindowTitle(T("Nouveau document"))
             f = QFormLayout(dlg)
@@ -3417,21 +3622,26 @@ class MainWindow(QMainWindow):
         doc = pymupdf.open()
         for _ in range(n):
             doc.new_page(width=size[0], height=size[1])
-        self.set_document(doc)
+        if ask:
+            self.set_document(doc, new_tab=True)
+        else:                                   # page blanche de départ (ou après fermeture du dernier document)
+            self.set_document(doc, blank=True)
 
     def open_dialog(self):
-        if not self.maybe_save():
-            return
         start = self.settings.value("lastdir", os.path.expanduser("~"))
-        f, _ = QFileDialog.getOpenFileName(
+        fs, _ = QFileDialog.getOpenFileNames(
             self, T("Ouvrir"), start,
             "Documents (*.pdf *.docx *.doc *.odt *.rtf *.txt *.pptx *.odp *.png *.jpg *.jpeg *.bmp *.tif *.tiff);;"
             "PDF (*.pdf);;Word / ODF (*.docx *.doc *.odt *.rtf);;Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff);;Tous (*)")
-        if f:
+        for f in fs:                            # plusieurs fichiers : un onglet chacun
             self.open_file(f)
 
     def open_file(self, f):
         self.settings.setValue("lastdir", os.path.dirname(f))
+        k = self.find_tab(f)
+        if k >= 0:                              # déjà ouvert : on y va
+            self.switch_to_tab(k)
+            return
         ext = os.path.splitext(f)[1].lower()
         if ext in convert.OFFICE_EXT:
             self.run_task(T("Conversion en PDF…"), convert.office_to_pdf, (f,),
@@ -3440,7 +3650,7 @@ class MainWindow(QMainWindow):
         if ext in convert.IMAGE_EXT:
             img = pymupdf.open(f)
             pdf = pymupdf.open("pdf", img.convert_to_pdf())
-            self.set_document(pdf)
+            self.set_document(pdf, new_tab=True, title_hint=os.path.splitext(os.path.basename(f))[0])
             return
         self._open_pdf(f, display_path=f)
 
@@ -3485,7 +3695,8 @@ class MainWindow(QMainWindow):
             doc = pymupdf.open("pdf", doc.embfile_get(EMB_ORIG))
         else:
             doc = pymupdf.open("pdf", doc.tobytes())
-        self.set_document(doc, display_path, items, denom, hfcfg)
+        self.set_document(doc, display_path, items, denom, hfcfg, new_tab=True,
+                          title_hint=os.path.splitext(os.path.basename(title_hint))[0] if title_hint else None)
         if display_path:
             self.add_recent(display_path)
         if title_hint:
@@ -3501,7 +3712,7 @@ class MainWindow(QMainWindow):
         self.recent_menu.clear()
         for r in self.settings.value("recent") or []:
             a = self.recent_menu.addAction(r)
-            a.triggered.connect(lambda _=False, r=r: self.maybe_save() and self.open_file(r))
+            a.triggered.connect(lambda _=False, r=r: self.open_file(r))
 
     def build_output(self, flat=False):
         """Fusionne les éléments dessinés (en vectoriel) dans le PDF et renvoie les octets."""
@@ -3627,7 +3838,8 @@ class MainWindow(QMainWindow):
         return self.write_pdf(self.path)
 
     def save_as(self):
-        start = self.path or os.path.join(self.settings.value("lastdir", os.path.expanduser("~")), "document.pdf")
+        start = self.path or os.path.join(self.settings.value("lastdir", os.path.expanduser("~")),
+                                          (self.title_hint or "document") + ".pdf")
         f, _ = QFileDialog.getSaveFileName(self, T("Enregistrer sous"), start, "PDF (*.pdf)")
         if not f:
             return False
@@ -3830,9 +4042,9 @@ class MainWindow(QMainWindow):
         full.save(f if f.lower().endswith(".pdf") else f + ".pdf", garbage=3, deflate=True)
         self.statusBar().showMessage(T("Page {n} enregistrée :").format(n=i + 1) + " " + f, 6000)
 
-    def assemble_pdfs(self):
+    def assemble_pdfs(self, mode="simple"):
         from .assemble import AssembleDialog
-        AssembleDialog(self).exec()
+        AssembleDialog(self, mode).exec()
 
     def ocr_dialog(self):
         """Reconnaissance du texte des pages scannées : ajoute une couche de texte invisible."""
@@ -4037,7 +4249,7 @@ class MainWindow(QMainWindow):
             self.conversion_note()
             r = QMessageBox.question(self, APP_NAME, T("PDF créé(s) à côté des originaux :") + f" {len(outs)}\n\n"
                                      + T("Ouvrir le premier dans PDF DUO ?"))
-            if r == QMessageBox.Yes and self.maybe_save():
+            if r == QMessageBox.Yes:
                 self.open_file(outs[0])
         self.run_task(T("Conversion en PDF…"), job, (files,), done)
 
@@ -4072,13 +4284,13 @@ class MainWindow(QMainWindow):
     def conv_images_to_pdf(self):
         files, _ = QFileDialog.getOpenFileNames(self, T("Images à assembler en PDF"), self.settings.value("lastdir", ""),
                                                 "Images (*.png *.jpg *.jpeg *.bmp *.tif *.tiff *.gif)")
-        if not files or not self.maybe_save():
+        if not files:
             return
         doc = pymupdf.open()
         for f in files:
             img = pymupdf.open(f)
             doc.insert_pdf(pymupdf.open("pdf", img.convert_to_pdf()))
-        self.set_document(doc)
+        self.set_document(doc, new_tab=True, title_hint=T("Images"))
 
     def conv_pdf_to_png(self):
         d = QFileDialog.getExistingDirectory(self, T("Dossier des images"))
@@ -4138,6 +4350,7 @@ class MainWindow(QMainWindow):
                 tools.show()
             self.statusBar().hide()
             self.menuBar().hide()
+            self.tabbar.hide()
             self.showFullScreen()
             if not hasattr(self, "_pres_timer"):
                 self._pres_timer = QTimer(self, interval=120, timeout=self._presentation_hover)
@@ -4151,6 +4364,7 @@ class MainWindow(QMainWindow):
         else:
             self._pres_timer.stop()
             self.menuBar().show()
+            self.tabbar.show()
             self.statusBar().show()
             if self.isFullScreen():
                 self.showMaximized() if self._pres_max else self.showNormal()
@@ -4395,7 +4609,7 @@ class MainWindow(QMainWindow):
             self.donate()
 
     def closeEvent(self, e):
-        if not getattr(self, "_skip_close_check", False) and not self.maybe_save():
+        if not getattr(self, "_skip_close_check", False) and not self.maybe_save_all():
             e.ignore()
             return
         if getattr(self, "presenting", False):

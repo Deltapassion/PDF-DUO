@@ -4203,3 +4203,8 @@ for _l, _m in _OCR.items():
 from .i18n_hf import DATA as _HF  # noqa: E402
 for _l, _m in _HF.items():
     TR.setdefault(_l, {}).update(_m)
+
+# ---------------------------------------------------------------- 1.3.4 : onglets, assemblage, robotique, automates
+from .i18n_v134 import DATA as _V134  # noqa: E402
+for _l, _m in _V134.items():
+    TR.setdefault(_l, {}).update(_m)
