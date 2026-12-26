@@ -1,16 +1,64 @@
-# Fabrique toutes les versions installables à chaque nouvelle étiquette « v… » (ex. v1.0.0)
+# Fabrique et publie toutes les versions installables, automatiquement :
+#  - quand packaging/publication.md change sur main, la version est lue dans pdfduo/app.py (APP_VERSION) ;
+#  - si « Version_X_Y_Z » n'est pas encore publiée, tout est compilé, puis la Release est créée avec le texte
+#    de packaging/publication.md ; si elle existe déjà, rien n'est refait.
+# La Release n'apparaît que lorsque les 7 fichiers sont prêts (Windows ×2, Linux ×3, macOS ×2).
+# Une étiquette « Version_… » ou « v… » et le lancement manuel (Actions › Run workflow) restent possibles.
 name: Versions installables
 
 on:
   push:
+    branches: [main]
     tags: ["v*", "Version_*"]
+    paths: ["packaging/publication.md"]
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+
+concurrency:
+  group: pdf-duo-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
+  check:
+    name: Faut-il publier une nouvelle version ?
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      build: ${{ steps.v.outputs.build }}
+      publish: ${{ steps.v.outputs.publish }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: v
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          VERSION="$(grep -oP '^APP_VERSION = "\K[^"]+' pdfduo/app.py)"
+          if [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            TAG="$GITHUB_REF_NAME"; BUILD=true; PUBLISH=true
+          else
+            TAG="Version_${VERSION//./_}"
+            TAGS="$(gh api --paginate "repos/$GH_REPO/releases" --jq '.[].tag_name')"
+            if grep -qxF "$TAG" <<< "$TAGS"; then
+              PUBLISH=false; BUILD=false
+              if [ "$GITHUB_EVENT_NAME" = "workflow_dispatch" ]; then BUILD=true; fi
+              echo "$TAG est déjà publiée." >> "$GITHUB_STEP_SUMMARY"
+            else
+              BUILD=true; PUBLISH=true
+              echo "Nouvelle version à publier : $TAG" >> "$GITHUB_STEP_SUMMARY"
+            fi
+          fi
+          { echo "version=$VERSION"; echo "tag=$TAG"; echo "build=$BUILD"; echo "publish=$PUBLISH"; } >> "$GITHUB_OUTPUT"
+
   build:
+    needs: check
+    if: needs.check.outputs.build == 'true'
+    env:
+      VERSION: ${{ needs.check.outputs.version }}
     strategy:
       fail-fast: false
       matrix:
@@ -31,12 +79,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Version
-        shell: bash
-        run: |
-          V="${GITHUB_REF_NAME#v}"
-          case "$V" in [0-9]*) ;; *) V="$(grep -oP 'APP_VERSION = "\K[^"]+' pdfduo/app.py || echo 0.0.0)";; esac
-          echo "VERSION=$V" >> "$GITHUB_ENV"
       - name: Dépendances
         run: |
           python -m pip install --upgrade pip
@@ -92,24 +134,48 @@ jobs:
           codesign --force --deep --sign - "dist/PDF DUO.app" || true
           ditto -c -k --sequesterRsrc --keepParent "dist/PDF DUO.app" "PDF-DUO-macOS-${{ matrix.mac_name }}.zip"
 
-      - name: Conservation des fichiers (essai manuel)
+      - name: Conservation des fichiers
         uses: actions/upload-artifact@v4
         with:
           name: pdf-duo-${{ matrix.kind }}-${{ matrix.mac_name || 'x64' }}
           path: |
             PDF-DUO-*
             pdf-duo_*.deb
-          if-no-files-found: ignore
-      - name: Ajout à la Release
-        if: startsWith(github.ref, 'refs/tags/')
+          if-no-files-found: error
+
+  publish:
+    name: Publication de la Release
+    needs: [check, build]
+    if: needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Les 7 fichiers sont-ils là ?
+        run: |
+          ls -la dist
+          for f in PDF-DUO-Windows-Setup.exe PDF-DUO-Windows.zip pdf-duo_amd64.deb PDF-DUO-x86_64.AppImage \
+                   PDF-DUO-Linux-x86_64.tar.gz PDF-DUO-macOS-AppleSilicon.zip PDF-DUO-macOS-Intel.zip; do
+            test -s "dist/$f" || { echo "::error::fichier manquant : $f"; exit 1; }
+          done
+      - name: Publication
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ needs.check.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: PDF DUO ${{ needs.check.outputs.version }}
+          body_path: packaging/publication.md
           files: |
-            PDF-DUO-Windows-Setup.exe
-            PDF-DUO-Windows.zip
-            pdf-duo_amd64.deb
-            PDF-DUO-x86_64.AppImage
-            PDF-DUO-Linux-x86_64.tar.gz
-            PDF-DUO-macOS-AppleSilicon.zip
-            PDF-DUO-macOS-Intel.zip
-          fail_on_unmatched_files: false
+            dist/PDF-DUO-Windows-Setup.exe
+            dist/PDF-DUO-Windows.zip
+            dist/pdf-duo_amd64.deb
+            dist/PDF-DUO-x86_64.AppImage
+            dist/PDF-DUO-Linux-x86_64.tar.gz
+            dist/PDF-DUO-macOS-AppleSilicon.zip
+            dist/PDF-DUO-macOS-Intel.zip
+          fail_on_unmatched_files: true
