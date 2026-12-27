@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFrame, QGridLayout, Q
                                QPushButton, QToolButton, QVBoxLayout)
 
 from .i18n import T
-from .items import item_font
+from .items import (SYMBOL_SCALE, fold_size, item_font, mark_value, next_size, plain_text, size_mark,
+                    split_sizes)
 
 PALETTE_CSS = """
 QFrame#tbPalette { background: rgba(252, 252, 250, 238); border: 1px solid #90a4ae; border-radius: 8px; }
@@ -33,7 +34,7 @@ class CharPalette(QFrame):
 
     COLS = 12
 
-    def __init__(self, parent, chars, insert, finish):
+    def __init__(self, parent, chars, insert, finish, size=None):
         super().__init__(parent)
         self.setObjectName("tbPalette")
         self.setStyleSheet(PALETTE_CSS)
@@ -61,6 +62,8 @@ class CharPalette(QFrame):
             b.setFocusPolicy(Qt.NoFocus)
             b.setAutoRaise(False)
             b.setFixedSize(32, 30)
+            if ch in SYMBOL_SCALE:                      # signes que les polices dessinent trop petits
+                b.setStyleSheet("QToolButton { font-size: 22px; }")
             b.clicked.connect(lambda _=False, c=ch: self.pick(c))
             b.installEventFilter(self)
             grid.addWidget(b, i // self.COLS, i % self.COLS)
@@ -80,6 +83,17 @@ class CharPalette(QFrame):
                         "Un clic sur une fraction : pour la modifier."))
         fr.clicked.connect(lambda: self.insert("FRACTION"))
         row.addWidget(fr)
+        if size is not None:
+            sz = QHBoxLayout()
+            for txt, tip, k in (("A−", "Diminuer la taille du texte (partie sélectionnée, ou tout)", -1),
+                                ("A+", "Agrandir la taille du texte (partie sélectionnée, ou tout)", 1)):
+                b = QPushButton(txt)
+                b.setFocusPolicy(Qt.NoFocus)
+                b.setToolTip(T(tip))
+                b.setStyleSheet("QPushButton { font-weight: bold; font-size: %dpx; }" % (12 if k < 0 else 16))
+                b.clicked.connect(lambda _=False, k=k: size(k))
+                sz.addWidget(b)
+            row.addLayout(sz)
         ok = QPushButton("✓ " + T("Terminer"))
         ok.setFocusPolicy(Qt.NoFocus)
         ok.setToolTip(T("Termine la zone de texte (aussi : Échap, Ctrl+Entrée ou un clic ailleurs sur la page)"))
@@ -154,8 +168,14 @@ class InlineEditor(QObject):
         self.edit.installEventFilter(self)
         self.edit.viewport().installEventFilter(self)
         self.edit.textChanged.connect(self.place)
+        self.edit.textChanged.connect(self.tell_lens)
+        self.edit.viewport().setMouseTracking(True)
         self.palette_chars = chars
-        self.palette = CharPalette(vp, chars, self.insert, self.finish)
+        self.palette = CharPalette(vp, chars, self.insert, self.finish, self.step_size)
+        # un clic sur la palette (bouton, fond, grand Ω) laisse le clavier dans la zone : sans cela Qt le donne à la page,
+        # derrière la palette, et la zone se fermait en cliquant sur A+ ou A− (1.3.5 essai 2)
+        self.palette.setFocusPolicy(Qt.ClickFocus)
+        self.palette.setFocusProxy(self.edit)
         item.setVisible(False)
         self.place()
         self.edit.set_code(item.d.get("text", ""))
@@ -169,6 +189,46 @@ class InlineEditor(QObject):
         for sb in (view.horizontalScrollBar(), view.verticalScrollBar()):
             sb.valueChanged.connect(self.place)
         self.done = False
+        self.edit.cursorPositionChanged.connect(self.show_size)
+        self.edit.selectionChanged.connect(self.show_size)
+        from PySide6.QtWidgets import QApplication
+        QApplication.instance().focusChanged.connect(self._focus_moved)
+        self.show_size()
+
+    def tell_lens(self, gp=None):
+        """La loupe de traduction lit aussi ce qu'on est en train d'écrire."""
+        lens = getattr(self.mw, "_lens", None)
+        if lens is not None and not getattr(self, "done", True):
+            lens.hover(gp)
+
+    def _focus_moved(self, *_):
+        if not self.done:
+            QTimer.singleShot(120, self._maybe_finish)
+
+    # ------------------------------------------------------------------ taille du texte (A+ / A− / case « pt »)
+    def show_size(self):
+        """La case « pt » de la barre d'écriture affiche la taille de la partie sélectionnée (ou au curseur)."""
+        if not getattr(self, "done", True):
+            self.mw.show_text_size(round(self.item.d.get("size", 10) * self.edit.current_pct() / 100, 1))
+
+    def step_size(self, k):
+        base = self.item.d.get("size", 10)
+        if self.edit.textCursor().hasSelection():
+            self.edit.step_size(k, base)
+        else:                                           # rien de sélectionné : toute la zone
+            self.item.d["size"] = next_size(base, k)
+        self.place()
+        self.show_size()
+        if not self.mw.write_bar.isAncestorOf(self.edit.window().focusWidget() or self.edit):
+            self.edit.setFocus()
+
+    def set_size(self, v):
+        base = self.item.d.get("size", 10)
+        if self.edit.textCursor().hasSelection():
+            self.edit.apply_pct(lambda old, ch: 100 * v / base)
+        else:
+            self.item.d["size"] = v
+        self.place()
 
     # ------------------------------------------------------------------ placement
     def place(self, *_):
@@ -215,7 +275,7 @@ class InlineEditor(QObject):
 
     def preview(self):
         if not getattr(self, "done", False):
-            self.palette.show_formula(self.edit.textCursor().block().text(), self.item.d.get("color", "#000000"))
+            self.palette.show_formula(plain_text(self.edit.textCursor().block().text()), self.item.d.get("color", "#000000"))
             self.place()
 
     # ------------------------------------------------------------------ saisie
@@ -228,9 +288,7 @@ class InlineEditor(QObject):
                 self.edit.insert_formula(code)
             self.edit.setFocus()
             return
-        c = self.edit.textCursor()
-        c.insertText(txt)
-        self.edit.setTextCursor(c)
+        self.edit.insert_symbol(txt)
         self.edit.setFocus()
 
     def formula_clicked(self, pos, code):
@@ -254,6 +312,8 @@ class InlineEditor(QObject):
                 return True
         if obj is self.edit and ev.type() == QEvent.FocusOut:
             QTimer.singleShot(120, self._maybe_finish)
+        if ev.type() == QEvent.MouseMove and obj is self.edit.viewport():
+            self.tell_lens(ev.globalPosition())
         return False
 
     def _maybe_finish(self):
@@ -261,8 +321,8 @@ class InlineEditor(QObject):
             return
         from PySide6.QtWidgets import QApplication
         fw = QApplication.focusWidget()
-        if fw is self.edit or (fw is not None and self.palette.isAncestorOf(fw)):
-            return
+        if fw is self.edit or fw is self.palette or (fw is not None and (self.palette.isAncestorOf(fw) or self.mw.write_bar.isAncestorOf(fw))):
+            return                                       # barre d'écriture (police, taille…) : on continue d'écrire
         if QApplication.activePopupWidget() is not None or QApplication.activeModalWidget() is not None:
             return                                       # menu du clic droit (correcteur) : on reste en édition
         self.finish()
@@ -271,6 +331,11 @@ class InlineEditor(QObject):
         if self.done:
             return
         self.done = True
+        from PySide6.QtWidgets import QApplication
+        try:
+            QApplication.instance().focusChanged.disconnect(self._focus_moved)
+        except Exception:
+            pass
         v, it = self.view, self.item
         for sb in (v.horizontalScrollBar(), v.verticalScrollBar()):
             try:
@@ -284,13 +349,14 @@ class InlineEditor(QObject):
         self.palette.deleteLater()
         if getattr(v, "inline", None) is self:
             v.inline = None
-        if not txt.strip():
+        if not plain_text(txt).strip():
             if it.scene() is not None:
                 it.scene().removeItem(it)
             if not self.is_new:
                 self.mw.commit()
         else:
             it.d["text"] = txt
+            fold_size(it.d)
             it.setVisible(True)
             it.update_geom()
             it.update()
@@ -439,6 +505,7 @@ from PySide6.QtCore import QUrl
 from PySide6.QtWidgets import QTextEdit
 
 CODE_PROP = QTextFormat.UserProperty + 7
+PCT_PROP = QTextFormat.UserProperty + 8          # taille en % de la taille du texte (absente : 100)
 
 
 def split_formulas(text):
@@ -510,45 +577,82 @@ class MathTextEdit(QTextEdit):
         self.viewport().setMouseTracking(True)
 
     # ---- texte <-> document
+    def pct_format(self, pct):
+        """Mise en forme d'un caractère écrit à pct % de la taille du texte."""
+        f = QTextCharFormat()
+        pct = int(round(pct))
+        if pct != 100:
+            f.setProperty(PCT_PROP, pct)
+            f.setProperty(QTextFormat.FontPixelSize, max(3, round(self.px * pct / 100)))
+        return f
+
+    @staticmethod
+    def pct_of(fmt):
+        try:
+            return int(fmt.property(PCT_PROP) or 100)
+        except (TypeError, ValueError):
+            return 100
+
     def set_code(self, text):
         self.clear()
+        self.setCurrentCharFormat(QTextCharFormat())
         c = self.textCursor()
         for bi, line in enumerate(text.split("\n")):
             if bi:
                 c.insertBlock()
+            pct, buf = 100, ""
             for kind, s in split_formulas(line):
-                if kind == "t":
-                    c.insertText(s, QTextCharFormat())
-                else:
-                    self.insert_formula(s, c)
+                if kind == "f":
+                    self.insert_formula(plain_text(s), c, pct)
+                    continue
+                for ch in s:
+                    v = mark_value(ch)
+                    if v:
+                        if buf:
+                            c.insertText(buf, self.pct_format(pct))
+                        pct, buf = v, ""
+                    else:
+                        buf += ch
+                if buf:
+                    c.insertText(buf, self.pct_format(pct))
+                    buf = ""
         self.setTextCursor(c)
 
-    def insert_formula(self, code, cursor=None):
+    def insert_formula(self, code, cursor=None, pct=None):
         c = cursor or self.textCursor()
+        if pct is None:
+            pct = self.pct_of(c.charFormat())
         self._n += 1
         name = f"formule{self._n}"
         bold, italic, fam = self.style_
         self.document().addResource(QTextDocument_ImageResource(), QUrl(name),
-                                    formula_image(code, self.px, self.color, bold, italic, fam))
+                                    formula_image(code, self.px * pct / 100, self.color, bold, italic, fam))
         fmt = QTextImageFormat()
         fmt.setName(name)
         fmt.setVerticalAlignment(QTextCharFormat.AlignMiddle)
         fmt.setProperty(CODE_PROP, code)
+        if pct != 100:
+            fmt.setProperty(PCT_PROP, int(pct))
         fmt.setToolTip(T("Cliquez pour modifier"))
         c.insertImage(fmt)
         if cursor is None:
             self.setTextCursor(c)
+            self.setCurrentCharFormat(self.pct_format(pct))
 
     def code(self):
         out = []
         b = self.document().begin()
         while b.isValid():
-            parts = []
+            parts, cur = [], 100
             it = b.begin()
             while not it.atEnd():
                 fr = it.fragment()
                 if fr.isValid():
                     f = fr.charFormat()
+                    pct = self.pct_of(f)
+                    if pct != cur:
+                        parts.append(size_mark(pct))
+                        cur = pct
                     code = f.property(CODE_PROP) if f.isImageFormat() else None
                     if code:
                         parts.append(code * fr.length() if fr.length() == 1 else code)
@@ -558,6 +662,97 @@ class MathTextEdit(QTextEdit):
             out.append("".join(parts))
             b = b.next()
         return "\n".join(out)
+
+    # ---- taille d'une partie du texte
+    def current_pct(self):
+        c = self.textCursor()
+        if c.hasSelection():
+            t = QTextCursor(self.document())
+            t.setPosition(c.selectionStart() + 1)
+            return self.pct_of(t.charFormat())
+        ch = self.document().characterAt(c.position() - 1) if c.position() else ""
+        pct = self.pct_of(c.charFormat())
+        return round(pct / SYMBOL_SCALE[ch]) if ch in SYMBOL_SCALE and pct > 100 else pct
+
+    def apply_pct(self, fn, whole=False):
+        """Donne à chaque caractère sélectionné (ou à tout le texte) la taille fn(ancienne taille en %, caractère)."""
+        c = self.textCursor()
+        a, b = (0, self.document().characterCount() - 1) if whole or not c.hasSelection() else \
+            (c.selectionStart(), c.selectionEnd())
+        keep = (c.anchor(), c.position())
+        ed = QTextCursor(self.document())
+        ed.beginEditBlock()
+        p = a
+        while p < b:
+            t = QTextCursor(self.document())
+            t.setPosition(p)
+            t.setPosition(p + 1, QTextCursor.KeepAnchor)
+            f, ch = t.charFormat(), self.document().characterAt(p)
+            old = self.pct_of(f)
+            new = max(20, min(1000, int(round(fn(old, ch)))))
+            if ch != "\u2029" and new != old:
+                if f.isImageFormat() and f.property(CODE_PROP):
+                    code = f.property(CODE_PROP)
+                    t.removeSelectedText()
+                    self.insert_formula(code, t, new)
+                else:
+                    t.setCharFormat(self.pct_format(new))
+            p += 1
+        ed.endEditBlock()
+        c = self.textCursor()
+        c.setPosition(keep[0])
+        c.setPosition(keep[1], QTextCursor.KeepAnchor)
+        self.setTextCursor(c)
+
+    def step_size(self, k, base):
+        """A+ / A− : taille suivante ou précédente ; les différences de taille à l'intérieur sont gardées."""
+        c = self.textCursor()
+        ref = 100
+        if c.hasSelection():
+            t = QTextCursor(self.document())
+            for p in range(c.selectionStart(), c.selectionEnd()):
+                if self.document().characterAt(p) not in SYMBOL_SCALE:
+                    t.setPosition(p + 1)
+                    ref = self.pct_of(t.charFormat())
+                    break
+            else:
+                t.setPosition(c.selectionStart() + 1)
+                ref = self.pct_of(t.charFormat())
+        else:
+            plain, sizes = split_sizes(self.code())
+            ref = next((z for ch, z in zip(plain, sizes) if ch not in SYMBOL_SCALE and not ch.isspace()), 100)
+        new = next_size(base * ref / 100, k) / base * 100
+        self.apply_pct(lambda old, ch: old * new / ref)
+
+    def insert_symbol(self, ch):
+        """Caractère spécial : les signes trop petits dans les polices sont agrandis, la suite s'écrit à la taille normale."""
+        c = self.textCursor()
+        if c.hasSelection():
+            t = QTextCursor(self.document())
+            t.setPosition(c.selectionStart() + 1)
+            pct = self.pct_of(t.charFormat())
+        else:
+            pct = self.current_pct()
+        if ch in SYMBOL_SCALE:
+            c.insertText(ch, self.pct_format(pct * SYMBOL_SCALE[ch]))
+        else:
+            c.insertText(ch, self.pct_format(pct))
+        self.setTextCursor(c)
+        self.setCurrentCharFormat(self.pct_format(pct))
+
+    def keyPressEvent(self, e):
+        c = self.textCursor()
+        if e.text() and e.text().isprintable() and not c.hasSelection() and c.position():
+            if self.document().characterAt(c.position() - 1) in SYMBOL_SCALE:      # après un signe agrandi : taille normale
+                self.setCurrentCharFormat(self.pct_format(self.current_pct()))
+        super().keyPressEvent(e)
+
+    def inputMethodEvent(self, e):
+        c = self.textCursor()
+        if e.commitString() and not c.hasSelection() and c.position() \
+                and self.document().characterAt(c.position() - 1) in SYMBOL_SCALE:
+            self.setCurrentCharFormat(self.pct_format(self.current_pct()))
+        super().inputMethodEvent(e)
 
     def restyle(self, px, color, bold, italic, family):
         """Nouvelle taille (zoom) : les formules sont redessinées à la bonne taille."""
@@ -656,6 +851,7 @@ class RootDialog(FractionDialog):
 def ask_formula(parent, chars, code=None, selected=""):
     """Ouvre la bonne fenêtre (fraction ou racine) ; renvoie le nouveau code ou None."""
     from .items import _top_bar
+    code, selected = plain_text(code) if code else code, plain_text(selected)
     if code and code.startswith("√{"):
         return RootDialog.ask_root(parent, chars, code[2:-1])
     if code:

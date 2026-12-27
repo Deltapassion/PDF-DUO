@@ -124,8 +124,8 @@ def compute(d):
                 out[(r, c)] = show_num(v, d.get("dec"))
             except calc.CalcError as e:
                 out[(r, c)] = "#" + T("ERREUR") if "circulaire" not in str(e) else "#" + T("CIRCULAIRE")
-        else:
-            out[(r, c)] = txt
+        else:                                   # « '=… » : texte qui commence par le signe =, pas une formule
+            out[(r, c)] = txt[1:] if txt.startswith("'=") else txt
     return out
 
 

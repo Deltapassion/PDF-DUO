@@ -258,8 +258,32 @@ def offline_ready(src, dst):
 
 
 # ------------------------------------------------------------------ choix du moteur
+def paragraphs(text):
+    """Vrais paragraphes d'un texte : une ligne simplement coupée au milieu d'une phrase est recollée à la suivante."""
+    out, new = [], True
+    for l in text.split("\n"):
+        l = l.strip()
+        if not l:
+            new = True
+            continue
+        if new or out[-1][-1] in ".!?;:。！？…" or not l[0].isalpha() or l[0].isupper():
+            out.append(l)
+        else:
+            out[-1] += " " + l
+        new = False
+    return out
+
+
 def translate(text, src, dst):
-    """Renvoie (traduction, 'en ligne' | 'hors ligne')."""
+    """Renvoie (traduction, 'en ligne' | 'hors ligne') ; les paragraphes restent séparés."""
+    ps = paragraphs(text or "")
+    if len(ps) < 2 or len(ps) > 25:
+        return _translate(" ".join(ps), src, dst)
+    res = [_translate(p, src, dst) for p in ps]
+    return "\n".join(r[0] for r in res), res[-1][1]
+
+
+def _translate(text, src, dst):
     text = (text or "").strip()
     if not text or src == dst:
         return text, ""

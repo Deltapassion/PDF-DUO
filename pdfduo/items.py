@@ -14,7 +14,7 @@ MM = 72 / 25.4                 # points par millimètre
 GRID_UNIT = 2.5 * MM / 10      # 10 unités de symbole = 2,5 mm
 POLY_TYPES = ("line", "wire", "wall", "freehand", "highlight", "dim")
 FIELD_TYPES = ("field_text", "field_check", "field_combo", "field_radio", "field_sig", "field_link")
-BOX_TYPES = ("rect", "ellipse", "image", "node", "table", "textbox") + FIELD_TYPES
+BOX_TYPES = ("rect", "ellipse", "image", "node", "table", "chart", "textbox") + FIELD_TYPES
 
 _svg_cache = {}
 _img_cache = {}
@@ -64,9 +64,118 @@ def _top_bar(s):
     return -1
 
 
+# ---- tailles de caractères à l'intérieur d'un texte (1.3.5)
+# Un caractère « invisible » (zone privée d'Unicode) donne la taille de ce qui suit, en % de la taille du texte :
+# chr(0xE100 + 150) = 150 %. L'effet s'arrête à la fin de la ligne.
+SIZE_BASE, SIZE_MIN, SIZE_MAX = 0xE100, 20, 1000
+
+# Caractères spéciaux dessinés trop petits par les polices : taille donnée à l'insertion (chiffres et lettres : inchangés)
+SYMBOL_SCALE = {"∼": 2.0, "⎓": 1.7, "⏚": 1.5, "∞": 1.4, "→": 1.4, "←": 1.4, "↔": 1.4, "⇒": 1.4, "≈": 1.3, "×": 1.3,
+                "⊕": 1.3, "±": 1.2, "≤": 1.2, "≥": 1.2, "≠": 1.2, "÷": 1.25, "¬": 1.2, "½": 1.25, "¼": 1.25, "·": 1.7,
+                "°": 1.2, "∈": 1.2, "∀": 1.1, "∫": 1.25, "∑": 1.2, "²": 1.2, "³": 1.2, "₁": 1.2, "₂": 1.2, "₃": 1.2}
+# signes à garder à mi-hauteur des lettres quand on les agrandit
+CENTERED = set("∼⎓⏚∞→←↔⇒≈×⊕±≤≥≠÷¬·∈")
+
+
+def size_mark(pct):
+    return chr(SIZE_BASE + int(max(SIZE_MIN, min(SIZE_MAX, round(pct)))))
+
+
+def mark_value(c):
+    """Pourcentage porté par un repère de taille (0 si c'est un caractère ordinaire)."""
+    v = ord(c) - SIZE_BASE
+    return v if SIZE_MIN <= v <= SIZE_MAX else 0
+
+
+def split_sizes(text):
+    """(texte sans repères, taille en % de chaque caractère)."""
+    out, sizes, cur = [], [], 100
+    for c in text or "":
+        v = mark_value(c)
+        if v:
+            cur = v
+            continue
+        if c == "\n":
+            cur = 100
+        out.append(c)
+        sizes.append(100 if c == "\n" else cur)
+    return "".join(out), sizes
+
+
+def join_sizes(plain, sizes):
+    out, cur = [], 100
+    for c, z in zip(plain, sizes):
+        if c == "\n":
+            cur = 100
+        elif z != cur:
+            out.append(size_mark(z))
+            cur = z
+        out.append(c)
+    return "".join(out)
+
+
+def plain_text(text):
+    """Texte sans les repères de taille (recherche, traduction, presse-papiers…)."""
+    return "".join(c for c in text or "" if not mark_value(c))
+
+
+def retype(old, new_plain):
+    """Texte modifié dans une case ordinaire : les tailles de ce qui n'a pas changé sont gardées."""
+    import difflib
+    p, z = split_sizes(old)
+    out = []
+    for op, i1, i2, j1, j2 in difflib.SequenceMatcher(None, p, new_plain, autojunk=False).get_opcodes():
+        if op == "equal":
+            out += z[i1:i2]
+        elif j2 > j1:
+            if i2 - i1 == j2 - j1:                      # remplacement lettre pour lettre
+                near = z[i1:i2]
+            else:
+                k = i1 - 1
+                near = 100
+                if k >= 0 and p[k] != "\n":
+                    near = round(z[k] / SYMBOL_SCALE[p[k]]) if p[k] in SYMBOL_SCALE and z[k] > 100 else z[k]
+                near = [near] * (j2 - j1)
+            out += near
+    return join_sizes(new_plain, out)
+
+
+def last_mark(s):
+    return next((c for c in reversed(s) if mark_value(c)), "")
+
+
+def fold_size(d):
+    """Tout le texte a la même taille : elle devient la taille de l'élément (la case « pt » affiche la bonne valeur)."""
+    p, z = split_sizes(d.get("text"))
+    ref = {k for c, k in zip(p, z) if not c.isspace() and c not in SYMBOL_SCALE}
+    if len(ref) == 1:
+        k = ref.pop()
+        if k != 100:
+            d["size"] = round(d.get("size", 10) * k / 100, 1)
+            d["text"] = join_sizes(p, [round(v * 100 / k) for v in z])
+
+
+SIZE_STEPS = [3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20, 22, 24, 26, 28, 32, 36, 40, 44, 48, 54, 60, 66, 72, 80, 88,
+              96, 110, 130, 150, 175, 200]
+
+
+def next_size(v, direction):
+    """Taille suivante (A+) ou précédente (A−), comme dans un traitement de texte."""
+    if direction > 0:
+        return next((x for x in SIZE_STEPS if x > v + 0.25), v)
+    return next((x for x in reversed(SIZE_STEPS) if x < v - 0.25), v)
+
+
 def rich_parse(line):
     out, buf, i = [], "", 0
     while i < len(line):
+        v = mark_value(line[i])
+        if v:
+            if buf:
+                out.append(("t", buf)); buf = ""
+            out.append(("z", v / 100))
+            i += 1
+            continue
         if line.startswith("√{", i):
             j = _match(line, i + 1)
             if j > 0:
@@ -93,28 +202,72 @@ def rich_parse(line):
     return out
 
 
+def readable(text):
+    """Texte à lire ou à traduire : sans repères de taille, fractions écrites a/b et racines √(…)."""
+    def flat(nodes):
+        out = ""
+        for n in nodes:
+            if n[0] == "t":
+                out += n[1]
+            elif n[0] == "s":
+                out += "√(" + flat(n[1]) + ")"
+            elif n[0] == "f":
+                a, b = (flat(q).strip() for q in n[1:3])
+                out += "/".join(f"({q})" if " " in q else q for q in (a, b))
+        return out
+    return "\n".join(flat(rich_parse(l)) for l in (text or "").split("\n"))
+
+
 def rich_segments(line):
     """Compatibilité : segments à plat (« n » texte, « s » racine)."""
-    return [("n", n[1]) if n[0] == "t" else ("s", "") for n in rich_parse(line)]
+    return [("n", n[1]) if n[0] == "t" else ("s", "") for n in rich_parse(line) if n[0] != "z"]
 
 
 FRAC_K = 0.8          # taille du numérateur et du dénominateur par rapport au texte
 
 
+def _frac_k(sc):
+    return max(min(0.55, sc), sc * FRAC_K)
+
+
+def _is_symbol(txt):
+    return bool(txt) and all(c in CENTERED or c == " " for c in txt) and not txt.isspace()
+
+
+def _shift(fm, m, sc):
+    """Descente d'un signe agrandi pour qu'il reste centré à mi-hauteur des lettres."""
+    return fm.ascent() * 0.30 * (m - 1) * sc
+
+
 def _measure(fm, nodes, sc):
     """(largeur, hauteur au-dessus de la ligne de base, hauteur en dessous) pour la police de 100 px × sc."""
     a, d, e = fm.ascent(), fm.descent(), fm.height()
-    w, up, dn = 0.0, a * sc, d * sc
+    m, ms = 1.0, []
+    for n in nodes:                                 # hauteur de la ligne : le plus grand caractère qu'elle contient
+        if n[0] == "z":
+            m = n[1]
+        elif not (n[0] == "t" and (n[1].isspace() or (m > 1 and _is_symbol(n[1])))):
+            ms.append(m)
+    b = max(ms) if ms else 1.0
+    w, up, dn = 0.0, a * sc * b, d * sc * b
+    sc0, m = sc, 1.0
     for n in nodes:
-        if n[0] == "t":
+        if n[0] == "z":
+            m = n[1]
+            sc = sc0 * m
+        elif n[0] == "t":
             w += fm.horizontalAdvance(n[1]) * sc
+            if m > 1 and _is_symbol(n[1]):
+                r, sh = fm.tightBoundingRect(n[1]), _shift(fm, m, sc0)
+                up = max(up, -r.top() * sc - sh)
+                dn = max(dn, r.bottom() * sc + sh)
         elif n[0] == "s":
             iw, iu, idn = _measure(fm, n[1], sc)
             w += iw + e * 0.62 * sc
             up = max(up, iu + a * 0.12 * sc)
             dn = max(dn, idn)
         else:
-            k = max(0.55, sc * FRAC_K)
+            k = _frac_k(sc)
             nw, nu, nd = _measure(fm, n[1], k)
             dw, du, dd = _measure(fm, n[2], k)
             axis, gap, pad = a * 0.30 * sc, a * 0.10 * sc, a * 0.14 * sc
@@ -126,10 +279,14 @@ def _measure(fm, nodes, sc):
 
 def _draw(p, fm, nodes, x, base, sc):
     a, e = fm.ascent(), fm.height()
+    sc0, m = sc, 1.0
     for n in nodes:
-        if n[0] == "t":
+        if n[0] == "z":
+            m = n[1]
+            sc = sc0 * m
+        elif n[0] == "t":
             p.save()
-            p.translate(x, base)
+            p.translate(x, base + (_shift(fm, m, sc0) if m > 1 and _is_symbol(n[1]) else 0))
             p.scale(sc, sc)
             p.drawText(QPointF(0, 0), n[1])
             p.restore()
@@ -153,7 +310,7 @@ def _draw(p, fm, nodes, x, base, sc):
             _draw(p, fm, n[1], x + e * 0.52 * sc, base, sc)
             x += iw + e * 0.62 * sc
         else:
-            k = max(0.55, sc * FRAC_K)
+            k = _frac_k(sc)
             nw, nu, nd = _measure(fm, n[1], k)
             dw, du, dd = _measure(fm, n[2], k)
             axis, gap, pad = a * 0.30 * sc, a * 0.10 * sc, a * 0.14 * sc
@@ -311,6 +468,8 @@ class PItem(QGraphicsItem):
         if self.typ == "line" and self.d.get("arrow", "none") != "none":
             pad += 8
         self._br = r.adjusted(-pad, -pad, pad, pad)
+        if self.typ == "symbol" and getattr(self.sym(), "perso", False):
+            self._br = self._br.united(self.sym().extent(self.sym_unit()).adjusted(-pad, -pad, pad, pad))
         self.apply_transform()
         lab = self.label_rect_local()
         if lab is not None:
@@ -363,12 +522,24 @@ class PItem(QGraphicsItem):
         fs = self.d.get("label_size", 7) * 0.8
         fm = QFontMetricsF(text_font(fs))
         out = []
-        for (px, py), name in zip(s.pins, names):
+        for (px, py), name in zip(self.sym_pins(), names):
+            if name == "_":                         # borne sans nom
+                continue
             fp = tr.map(QPointF(px * u, py * u))
             dx, dy = fp.x() - fc.x(), fp.y() - fc.y()
             w = fm.horizontalAdvance(name) * fs / 100
             h = fm.height() * fs / 100
-            if abs(dx) >= abs(dy):      # borne à gauche / à droite : numéro au-dessus du fil
+            spot = s.label_spot(px, py) if getattr(s, "perso", False) else None
+            if spot:                                    # photo : le nom s'écrit juste à l'extérieur de l'image
+                e = tr.map(QPointF(spot[0][0] * u, spot[0][1] * u))
+                o = tr.map(QPointF(*spot[1])) - tr.map(QPointF(0, 0))
+                if abs(o.x()) >= abs(o.y()):
+                    out.append((name, QRectF(e.x() + 1.5 if o.x() > 0 else e.x() - 1.5 - w, e.y() - h + 0.6, w, h), fs))
+                else:
+                    out.append((name, QRectF(e.x() + 1.2, e.y() + 0.5 if o.y() > 0 else e.y() - h - 0.5, w, h), fs))
+                continue
+            side = self.pin_side(px, py)
+            if (abs(dx) >= abs(dy)) if side is None else side:      # borne à gauche / à droite : numéro au-dessus du fil
                 x = fp.x() + 1 if dx < 0 else fp.x() - 1 - w
                 y = fp.y() - h - 0.3
             else:                       # borne en haut / en bas : numéro à droite du fil
@@ -377,6 +548,16 @@ class PItem(QGraphicsItem):
             out.append((name, QRectF(x, y, w, h), fs))
         return out + fixed
 
+    def pin_side(self, px, py):
+        """Le fil arrive-t-il à l'horizontale (True) ou à la verticale (False) sur cette borne ? None si on ne sait pas."""
+        g = self.sym().geometry(self.d.get("params"))
+        d = sorted(((px, 1, 0), (g[0] - px, 1, 0), (py, 0, 1), (g[1] - py, 0, 1)))
+        if d[0][0] > 0.5 or (d[1][0] <= 0.5 and d[1][1] != d[0][1]):
+            return None
+        tr = self.transform()
+        v = tr.map(QPointF(d[0][1], d[0][2])) - tr.map(QPointF(0, 0))
+        return abs(v.x()) >= abs(v.y())
+
     def upright_texts(self, s):
         """Textes du symbole écrits horizontalement quelle que soit la rotation ou le miroir."""
         if not s or not getattr(s, "texts", None):
@@ -384,7 +565,10 @@ class PItem(QGraphicsItem):
         u = self.sym_unit()
         tr = self.transform()
         out = []
-        for (x, y, txt, size, bold) in s.texts:
+        texts = s.texts
+        if callable(texts):
+            texts = texts({**s.defaults(), **(self.d.get("params") or {})})
+        for (x, y, txt, size, bold) in texts:
             fs = size * u
             fm = QFontMetricsF(text_font(fs, bold))
             w = fm.horizontalAdvance(txt) * fs / 100
@@ -435,11 +619,12 @@ class PItem(QGraphicsItem):
                 u = self.sym_unit()
                 c = tr.map(self.local_rect().center())
                 dx = dy = 0.0
-                for (px, py) in s.pins:
+                for (px, py) in self.sym_pins():
                     q = tr.map(QPointF(px * u, py * u))
                     dx += abs(q.x() - c.x())
                     dy += abs(q.y() - c.y())
-                if dy > dx:
+                sides = [self.pin_side(px, py) for px, py in self.sym_pins()]
+                if dy > dx or (None not in sides and not any(sides)):
                     pos = "gauche"
         if pos == "droite":
             lr = QRectF(r.right() + 2, r.center().y() - h / 2, w, h)
@@ -460,6 +645,11 @@ class PItem(QGraphicsItem):
             if (getattr(s, "snap", False) and not getattr(s, "no_snap", False)
                     and not (QApplication.keyboardModifiers() & Qt.AltModifier)):
                 g = s.grid_step
+                rg = getattr(s, "rigid", None)
+                if rg and id(self) in rg["init"]:       # plusieurs éléments : même décalage pour tous, sur la grille
+                    p0, a = rg["init"][id(self)], rg["anchor"]
+                    t = a + value - p0
+                    return p0 + QPointF(round(t.x() / g) * g, round(t.y() / g) * g) - a
                 return QPointF(round(value.x() / g) * g, round(value.y() / g) * g)
         if change == QGraphicsItem.ItemPositionHasChanged and self.scene():
             cb = getattr(self.scene(), "on_moved", None)
@@ -468,6 +658,31 @@ class PItem(QGraphicsItem):
         return super().itemChange(change, value)
 
     # ------------------------------------------------------------ bornes de connexion
+    def sym_pins(self):
+        """Bornes du symbole, en unités du dessin (leur nombre peut dépendre des réglages : bornier…)."""
+        s = self.sym()
+        return s.pins_for(self.d.get("params")) if s else []
+
+    def set_params(self, **new):
+        """Change des réglages du symbole ; les fils restent sur la même borne quand la numérotation interne change."""
+        s = self.sym()
+        old = self.sym_pins()
+        self.d["params"] = {**s.defaults(), **(self.d.get("params") or {}), **new}
+        now = self.sym_pins()
+        if s.pins_fn and len(old) != len(now) and self.scene() is not None:
+            place = {p: i for i, p in enumerate(now)}
+            for w in self.scene().items():
+                d = getattr(w, "d", {})
+                for e in ("ca", "cb"):
+                    c = d.get(e) if d.get("type") == "wire" else None
+                    if c and c[0] == self.d.get("uid") and c[1] < len(old):
+                        i = place.get(old[c[1]])
+                        if i is None:
+                            d.pop(e)                    # la borne a été retirée : le fil reste, décroché
+                        else:
+                            d[e] = [c[0], i]
+        self.update_geom()
+
     def pins_scene(self):
         """Points de connexion en coordonnées de scène (centre pour les symboles de plan)."""
         if self.typ == "node":
@@ -479,7 +694,7 @@ class PItem(QGraphicsItem):
             return []
         u = self.sym_unit()
         if s.pins:
-            return [self.mapToScene(QPointF(x * u, y * u)) for x, y in s.pins]
+            return [self.mapToScene(QPointF(x * u, y * u)) for x, y in self.sym_pins()]
         return [self.mapToScene(self.local_rect().center())]
 
     # ------------------------------------------------------------ dessin
@@ -491,6 +706,11 @@ class PItem(QGraphicsItem):
         dash = dash if dash is not None else self.d.get("dash", "solid")
         if dash == "dash":
             p.setDashPattern([4, 3])
+        elif dash == "short":                       # tirets courts
+            p.setDashPattern([2, 2.2])
+        elif dash == "fine":                        # petits points : plus fins que les pointillés
+            p.setWidthF(p.widthF() * 0.6)
+            p.setDashPattern([0.1, 3])
         elif dash == "dot":
             p.setDashPattern([0.1, 2.5])
         elif dash == "dashdot":
@@ -519,6 +739,19 @@ class PItem(QGraphicsItem):
                 painter.setPen(QPen(QColor("#ffffff"), 0))
                 painter.setBrush(QColor("#1e88e5"))
                 painter.drawRect(QRectF(c.x() - hs / 2, c.y() - hs / 2, hs, hs))
+            elif self.typ in ("wire", "line", "dim") and len(self.scene().selectedItems()) == 1:
+                wt = painter.worldTransform()
+                k = (wt.m11() ** 2 + wt.m12() ** 2) ** 0.5 or 1
+                painter.setPen(QPen(QColor("#ffffff"), 0))
+                for kind, _i, q in self.path_handles():
+                    q = self.mapFromScene(q)
+                    if kind == "segment":               # déplacer ce morceau du fil
+                        hs = 6 / k
+                        painter.setBrush(QColor("#42a5f5"))
+                        painter.drawRect(QRectF(q.x() - hs / 2, q.y() - hs / 2, hs, hs))
+                    else:                               # allonger, raccourcir, raccorder ailleurs
+                        painter.setBrush(QColor("#1e88e5"))
+                        painter.drawEllipse(q, 4.5 / k, 4.5 / k)
             painter.restore()
 
     def paint_symbol(self, p, exp):
@@ -526,6 +759,11 @@ class PItem(QGraphicsItem):
         if not s:
             return
         u = self.sym_unit()
+        if getattr(s, "perso", False):              # bibliothèque personnelle : dessin fait d'éléments PDF DUO
+            t = self.transform()
+            lin = QTransform(t.m11(), t.m12(), t.m21(), t.m22(), 0, 0)
+            s.draw(p, u, self.d["color"], self.d["sw"], exp, lin * getattr(self, "_lin", QTransform()))
+            return
         sw_units = self.d["sw"] / u
         from .i18n import LANG     # textes écrits sur certains appareils : dans la langue de l'interface
         key = (s.id, repr(sorted((self.d.get("params") or {}).items())), self.d["color"], round(sw_units, 3), LANG)
@@ -562,14 +800,47 @@ class PItem(QGraphicsItem):
         p.drawPolyline(QPolygonF(pts))
         return pts
 
+    def paint_chart(self, p, exp):
+        from . import chart
+        chart.paint(p, self.d, self.d.get("w", 200), self.d.get("h", 120))
+
+    def _two_tone(self, p, path):
+        """Conducteur bicolore (terre vert et jaune) : les deux couleurs se suivent, en longueurs égales bien visibles."""
+        w = max(1.8, self.d["sw"])                      # plus fin, l'œil mélange les deux couleurs
+        n = max(6.5, 3.2 * w) / w
+        dash = self.pen(w)
+        if dash.style() != Qt.SolidLine:                # trait en tirets ou mixte : un motif vert, un motif jaune…
+            m = list(dash.dashPattern())
+            tour = sum(m)
+            m[-1] += tour
+            p.setBrush(Qt.NoBrush)
+            for c, off in ((self.d["color"], 0), (self.d["color2"], tour)):
+                dash.setColor(QColor(c))
+                dash.setDashPattern(m)
+                dash.setDashOffset(off)
+                p.setPen(dash)
+                p.drawPath(path)
+            return
+        pen = QPen(QColor(self.d["color"]), w, Qt.SolidLine, Qt.FlatCap, Qt.RoundJoin)
+        p.setPen(pen)
+        p.setBrush(Qt.NoBrush)
+        p.drawPath(path)
+        pen.setColor(QColor(self.d["color2"]))
+        pen.setDashPattern([n, n])
+        pen.setDashOffset(n)                            # le bout raccordé à la borne est vert
+        p.setPen(pen)
+        p.drawPath(path)
+
     def paint_line(self, p, exp):
-        pts = self._polyline(p, self.pen())
-        if self.d.get("color2") and len(pts) >= 2:
-            pen = QPen(QColor(self.d["color2"]), self.d["sw"])
-            pen.setCapStyle(Qt.FlatCap)
-            pen.setDashPattern([3, 3])
-            p.setPen(pen)
-            p.drawPolyline(QPolygonF(pts))
+        if self.d.get("color2") and len(self.points()) >= 2:
+            pts = self.points()
+            path = QPainterPath(pts[0])
+            for q in pts[1:]:
+                path.lineTo(q)
+            self._two_tone(p, path)
+            p.setPen(self.pen())
+        else:
+            pts = self._polyline(p, self.pen())
         if len(pts) < 2:
             return
         a = self.d.get("arrow", "none")
@@ -611,14 +882,11 @@ class PItem(QGraphicsItem):
         path, tail = self.wire_path()
         if path.isEmpty():
             return
-        p.setPen(self.pen())
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(path)
         if self.d.get("color2"):
-            pen = QPen(QColor(self.d["color2"]), self.d["sw"])
-            pen.setCapStyle(Qt.FlatCap)
-            pen.setDashPattern([3, 3])
-            p.setPen(pen)
+            self._two_tone(p, path)
+        else:
+            p.setPen(self.pen())
+            p.setBrush(Qt.NoBrush)
             p.drawPath(path)
         a = self.d.get("arrow", "none")
         if a in ("end", "both") and len(tail) >= 2:
@@ -633,24 +901,17 @@ class PItem(QGraphicsItem):
             p.setBrush(QColor(self.d["color"]))
             p.drawEllipse(QPointF(*q), 1.6 + self.d["sw"] * 0.3, 1.6 + self.d["sw"] * 0.3)
 
-    def _old_paint_wire(self, p, exp):
-        pts = self._polyline(p, self.pen())
-        if self.d.get("color2") and len(pts) >= 2:
-            pen = QPen(QColor(self.d["color2"]), self.d["sw"])
-            pen.setCapStyle(Qt.FlatCap)
-            pen.setDashPattern([3, 3])
-            p.setPen(pen)
-            p.drawPolyline(QPolygonF(pts))
-        for q in self.d.get("dots", []):  # points de jonction éventuels
-            p.setPen(Qt.NoPen)
-            p.setBrush(QColor(self.d["color"]))
-            p.drawEllipse(QPointF(*q), 1.6, 1.6)
-
     def paint_freehand(self, p, exp):
-        if not self.d.get("plugs"):
-            self._polyline(p, self.pen())
-            return
         pts = self.points()
+        if not self.d.get("plugs"):
+            if self.d.get("color2") and len(pts) >= 2:
+                path = QPainterPath(pts[0])
+                for q in pts[1:]:
+                    path.lineTo(q)
+                self._two_tone(p, path)
+            else:
+                self._polyline(p, self.pen())
+            return
         if len(pts) < 2:
             return
         # lissage du tracé
@@ -659,10 +920,12 @@ class PItem(QGraphicsItem):
             mid = (pts[i] + pts[i + 1]) / 2
             path.quadTo(pts[i], mid)
         path.lineTo(pts[-1])
-        pen = self.pen()
-        p.setPen(pen)
-        p.setBrush(Qt.NoBrush)
-        p.drawPath(path)
+        if self.d.get("color2"):
+            self._two_tone(p, path)
+        else:
+            p.setPen(self.pen())
+            p.setBrush(Qt.NoBrush)
+            p.drawPath(path)
         # fiches banane aux deux bouts
         for a, b in ((pts[min(3, len(pts) - 1)], pts[0]), (pts[max(-4, -len(pts))], pts[-1])):
             ang = math.degrees(math.atan2(b.y() - a.y(), b.x() - a.x()))
@@ -680,7 +943,7 @@ class PItem(QGraphicsItem):
 
     def paint_highlight(self, p, exp):
         c = QColor(self.d["color"])
-        c.setAlphaF(0.35)
+        c.setAlphaF(max(0.05, min(1.0, float(self.d.get("alpha", 0.35)))))
         pen = QPen(c, self.d["sw"])
         pen.setCapStyle(Qt.FlatCap)
         pen.setJoinStyle(Qt.RoundJoin)
@@ -858,21 +1121,21 @@ class PItem(QGraphicsItem):
         maxw = max(1.0, (w - 2 * self.TB_PAD) / k)
         out = []
         for para in (self.d.get("text") or "").split("\n"):
-            words = split_words(para)
             cur = ""
-            for wd in words:
-                trial = wd if not cur else cur + " " + wd
-                if cur and rich_width(fm, trial) > maxw:
+            for wd in split_words(para):
+                trial = cur + " " + wd if plain_text(cur) else cur + wd
+                if plain_text(cur) and rich_width(fm, trial) > maxw:
                     out.append(cur)
-                    cur = wd
+                    cur = last_mark(cur) + wd                       # la taille en cours continue à la ligne suivante
                 else:
                     cur = trial
-                while rich_width(fm, cur) > maxw and len(cur) > 1:      # mot plus long que la zone
-                    n = len(cur)
-                    while n > 1 and rich_width(fm, cur[:n]) > maxw:
-                        n -= 1
-                    out.append(cur[:n])
-                    cur = cur[n:]
+                while rich_width(fm, cur) > maxw and len(plain_text(cur)) > 1:      # mot plus long que la zone
+                    lead = next(i for i, c in enumerate(cur) if not mark_value(c)) + 1
+                    n2 = len(cur)
+                    while n2 > lead and rich_width(fm, cur[:n2]) > maxw:
+                        n2 -= 1
+                    out.append(cur[:n2])
+                    cur = last_mark(cur[:n2]) + cur[n2:]
             out.append(cur)
         return out, fm, k
 
@@ -920,7 +1183,33 @@ class PItem(QGraphicsItem):
         p.setRenderHint(p.RenderHint.SmoothPixmapTransform)
         p.drawImage(self.local_rect(), self.image())
 
+    def _paint_signature(self, p, exp):
+        """Cadre à signer à la main : imprimé avec le document ; la signature dessinée reste dedans."""
+        r = self.local_rect()
+        name = str(self.d.get("name") or "")
+        fs = max(4.0, min(8.0, r.height() * 0.22))
+        p.setPen(QPen(QColor("#5e35b1"), 0.7))
+        p.setBrush(Qt.NoBrush if exp else QColor(94, 53, 177, 18))
+        p.drawRect(r)
+        p.save()
+        p.translate(r.left() + 3, r.top() + 1.5)
+        p.scale(fs / 100, fs / 100)
+        p.setFont(text_font(fs))
+        p.setPen(QColor("#5f6368"))
+        p.drawText(QPointF(0, QFontMetricsF(p.font()).ascent()), name + (" :" if name else ""))
+        p.restore()
+        if self.d.get("png"):
+            img = self.image()
+            box = r.adjusted(3, min(fs + 2, r.height() * 0.3), -3, -2)
+            k = min(box.width() / max(1, img.width()), box.height() / max(1, img.height()))
+            w, h = img.width() * k, img.height() * k
+            p.setRenderHint(p.RenderHint.SmoothPixmapTransform)
+            p.drawImage(QRectF(box.center().x() - w / 2, box.center().y() - h / 2, w, h), img)
+
     def _paint_field(self, p, exp):
+        if self.typ == "field_sig" and self.d.get("sig", "main") == "main":
+            self._paint_signature(p, exp)
+            return
         if exp:
             return
         t = self.typ
@@ -958,7 +1247,7 @@ class PItem(QGraphicsItem):
             p.drawText(QPointF(0, fm.ascent()), str(val))
             p.restore()
             p.setPen(pen)
-        caption = {"field_sig": "✍ Signature : ", "field_link": "🔗 ", "field_combo": "▾ "}.get(t, "")
+        caption = {"field_sig": "✍ Certificat : ", "field_link": "🔗 ", "field_combo": "▾ "}.get(t, "")
         txt = caption + (self.d.get("url") or (f"page {self.d.get('page')}" if t == "field_link" else "")
                          if t == "field_link" else self.d.get("name", ""))
         p.save()
@@ -1206,8 +1495,35 @@ class PItem(QGraphicsItem):
         p.restore()
 
     # ------------------------------------------------------------ agrandissement à la souris
+    # ------------------------------------------------------------ poignées d'un fil ou d'un trait
+    def path_handles(self):
+        """[(genre, indice, point scène)] : « bout » (extrémité), « coude » (sommet libre) ou « segment » (milieu)."""
+        if self.typ not in ("wire", "line", "dim"):
+            return []
+        P = [self.mapToScene(q) for q in self.points()]
+        n = len(P)
+        if n < 2:
+            return []
+        out = [("bout", 0, P[0]), ("bout", n - 1, P[-1])]
+        if self.d.get("route") == "curve":
+            return out
+        if self.typ == "wire" and self.is_ortho():
+            for i in range(n - 1):
+                if abs(P[i].x() - P[i + 1].x()) + abs(P[i].y() - P[i + 1].y()) > 6:
+                    out.append(("segment", i, (P[i] + P[i + 1]) / 2))
+        else:
+            out += [("coude", i, P[i]) for i in range(1, n - 1)]
+        return out
+
+    def is_ortho(self):
+        """Fil fait seulement de morceaux horizontaux et verticaux."""
+        if self.d.get("route") in ("straight", "curve"):
+            return False
+        P = self.d.get("pts") or []
+        return all(abs(a[0] - b[0]) < 0.05 or abs(a[1] - b[1]) < 0.05 for a, b in zip(P, P[1:]))
+
     def resizable(self):
-        return self.typ in ("symbol", "image", "node", "rect", "ellipse", "text", "table", "textbox") + FIELD_TYPES
+        return self.typ in ("symbol", "image", "node", "rect", "ellipse", "text", "table", "chart", "textbox") + FIELD_TYPES
 
     def proportional(self):
         return self.typ in ("symbol", "image", "node", "text")
@@ -1226,6 +1542,22 @@ class PItem(QGraphicsItem):
         fx = max(0.05, (q.x() - r0.left()) / max(r0.width(), 1e-6))
         fy = max(0.05, (q.y() - r0.top()) / max(r0.height(), 1e-6))
         f = max(fx, fy)
+        st = getattr(self.sym(), "stretch", None) if self.typ == "symbol" else None
+        if st:                                          # verrouillage mécanique : on allonge les pointillés
+            key, lo, hi, step = st[:4]
+            u = self.sym_unit() * (st[4] if len(st) > 4 else 1)         # bornier : 20 unités par borne
+            v = max(lo, min(hi, round((q.x() - r0.left()) / u / step) * step))
+            if v == (self.d.get("params") or {}).get(key):
+                return
+            keep = self.mapToScene(QPointF(0, 0))
+            self.set_params(**{key: v})
+            s, old = self.scene(), None
+            if s is not None:
+                old, s.no_snap = s.no_snap, True
+            self.setPos(self.pos() + keep - self.mapToScene(QPointF(0, 0)))
+            if s is not None:
+                s.no_snap = old
+            return
         if self.typ == "symbol":
             self.d["scale"] = round(max(0.1, rs["scale"] * f), 3)
         elif self.typ == "text":

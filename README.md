@@ -12,9 +12,21 @@ Pensé pour les élèves et les professeurs de sciences et de technologie, du co
 
 ![PDF DUO](docs/captures/interface-schema.jpg)
 
-## Fonctions (version 1.3.4)
+## Fonctions (version 1.3.5)
 
-**Nouveau en 1.3.4** :
+**Nouveau en 1.3.5** :
+- **Fils et liaisons sans court-circuit** : le tracé contourne les appareils et croise les autres fils à angle droit ; fils modifiables,
+  grouper / dissocier, conducteur de terre réellement vert et jaune, types de trait, surligneur réglable, A− / A+.
+- **Ma bibliothèque** : vos symboles ou ceux de votre entreprise, à partir de la page, d'une photo ou d'un SVG, avec leurs bornes ;
+  rien n'est envoyé sur internet.
+- **Tableaux** : saisie directement dans la case, formules proposées, et **graphiques** (barres, lignes, points X, Y) qui suivent les valeurs.
+- **PDF interactifs** : liste déroulante et zone à signer à la main.
+- **Symboles** : contacts temporisés et thermiques, transformateurs TBTS / TBTP, borniers de 1 à 40 bornes, alimentations, variateurs,
+  démarreurs, carte relais, capteurs et cartes de robotique avec toutes leurs bornes.
+- **Réglages communs à la suite DUO** : huit thèmes, couleurs, papier, taille du texte ; menus à gauche.
+- **Corrigé** : copier un élément faisait disparaître le reste de la page. Détail : `NOUVEAUTES-1.3.5.txt`.
+
+*En 1.3.4* :
 - **Plusieurs PDF ouverts en même temps**, dans des onglets ; *Fichier › Fermer le document* (Ctrl+W) sans quitter PDF DUO.
 - **Assembler des pages** de plusieurs PDF (*menu Pages*) : un seul document (pages mises bout à bout) ou un dossier technique
   (signets et sommaire) ; les pages se choisissent en cliquant sur leurs vignettes, le résultat s'ouvre dans un nouvel onglet.
@@ -79,8 +91,8 @@ carte mentale à insérer, calculatrice dans la barre du haut.
   (vers une page ou une adresse web).
 - **Interface moderne** : thèmes clair, sombre, bleu nuit, sable ; couleur d'accent et fond de travail au choix ;
   palettes affichables / masquables (Affichage › Palettes).
-- **Langues** : français, anglais, espagnol, portugais, allemand, italien, grec, chinois, russe, ukrainien, arabe
-  (menu 🌐 en haut, changement immédiat sans redémarrer).
+- **Langues** : français, anglais, espagnol, portugais, allemand, italien, grec, chinois, russe, ukrainien, arabe,
+  albanais (menu 🌐 en haut, changement immédiat sans redémarrer).
 - **Triphasé / puissance** : sectionneur porte-fusibles, contacteur tripolaire, disjoncteur moteur, relais thermique,
   moteur asynchrone 3~, réseau L1 L2 L3 N PE, verrouillage mécanique, contacts de verrouillage électrique 61-62 / 51-52,
   auto-maintien 13-14, contacts F 95-96 / 97-98, arrêt d'urgence, bobines A1/A2, bornier, transformateur de commande.
@@ -118,6 +130,8 @@ carte mentale à insérer, calculatrice dans la barre du haut.
   électrique, pilotage pneumatique, ressort), vérins simple / double effet, amortis, double tige, rotatif, ventouse,
   source, compresseur, échappement, silencieux, réservoir, FRL, filtre, régulateur, lubrificateur, manomètre, pressostat,
   clapet anti-retour, réducteur de débit, étrangleur, cellules OU / ET, bloqueur, conduites de travail et de pilotage.
+- **Ma bibliothèque** : symboles personnels ou d'entreprise créés depuis la page, une image ou un SVG, avec leurs bornes ;
+  rangés sur le PC ou dans un dossier partagé du réseau interne, exportables en un fichier `.duobib`, jamais envoyés sur internet.
 - **Recherche dans toute la bibliothèque** : taper un mot (« urgence », « vérin »…) cherche dans toutes les catégories.
 - **Aéronautique – câblage** : disjoncteurs à bouton, connecteurs P / J, connecteur multibroches et circulaire, épissure,
   masse structure GD, métallisation, fil blindé, paires torsadées, cosse, bornier, barre bus, relais, générateur, batterie…
@@ -198,7 +212,8 @@ se déplacent et se modifient encore. *Fichier › Exporter un PDF final* produi
 | macOS Apple Silicon (M1, M2…) | [PDF-DUO-macOS-AppleSilicon.zip](https://github.com/Deltapassion/PDF-DUO/releases/latest/download/PDF-DUO-macOS-AppleSilicon.zip) |
 | macOS Intel | [PDF-DUO-macOS-Intel.zip](https://github.com/Deltapassion/PDF-DUO/releases/latest/download/PDF-DUO-macOS-Intel.zip) |
 
-Ces versions sont fabriquées automatiquement par GitHub à chaque étiquette `Version_…` ou `v…` (fichier `.github/workflows/release.yml`).
+Ces versions sont fabriquées et publiées automatiquement par GitHub quand `packaging/publication.md` change et que la version de
+`pdfduo/app.py` n'est pas encore publiée, ou à chaque étiquette `Version_…` (fichier `.github/workflows/release.yml`).
 Sur macOS, au premier lancement : clic droit sur l'application › Ouvrir. Pour des conversions Word les plus fidèles et pour l'ODT, installer
 aussi **LibreOffice** (gratuit).
 
@@ -251,6 +266,13 @@ Linux (Debian, Ubuntu, Mint) : `sudo apt install libreoffice python3-pip` puis l
   « texte » ; un PDF scanné (image) demandera une reconnaissance de caractères (prévue plus tard).
 - Bibliothèques utilisées : Qt / PySide6 (LGPL), PyMuPDF (AGPL), pdf2docx (MIT), LibreOffice (MPL).
 
-## Du même auteur
+## Les logiciels DUO
 
-[**Platine Duo**](https://deltapassion.github.io/Platine-Duo/) — logiciel libre de mix DJ, créé lui aussi avec Claude.ai.
+Des logiciels libres, gratuits et sans compte : [**toute la suite DUO**](https://deltapassion.github.io/).
+
+- [CÂBLE DUO](https://deltapassion.github.io/CABLE-DUO/) — section des câbles et chute de tension
+- [LUX DUO](https://deltapassion.github.io/LUX-DUO/) — calcul d'éclairage intérieur
+- [GRAFCET DUO](https://deltapassion.github.io/GRAFCET-DUO/) — dessiner, simuler et programmer un GRAFCET
+- [Solar Duo](https://deltapassion.github.io/Solar-Duo/) — installations photovoltaïques
+- [Platine DUO](https://deltapassion.github.io/Platine-Duo/) — mix DJ en direct
+- [TIMELINE DJ MIX](https://deltapassion.github.io/Timeline-DJ-Mix/) — mix DJ sur une timeline

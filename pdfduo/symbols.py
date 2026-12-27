@@ -22,6 +22,7 @@ class Sym:
                  pins=None, pin_names=""):
         self.id, self.name, self.cat = sid, name, cat
         self.pins = pins or []          # points de connexion [(x, y)] en unités du symbole
+        self.pins_fn = None             # func(params) -> bornes, quand leur nombre ou leur place dépend des réglages
         self.pin_names = pin_names      # noms par défaut des bornes, ex. "A1 A2"
         self.w, self.h, self.body = w, h, body
         self.kind = kind          # "paper" ou "real"
@@ -29,7 +30,15 @@ class Sym:
         self.func = func          # func(params) -> (w, h, body)
         self.texts = []           # textes toujours horizontaux [(x, y, texte, taille, gras)], même en miroir
         self.label_at = None      # (x, y) : le repère (X1…) s'écrit à cet endroit, dans le dessin
+        self.hidden = False       # ancien dessin : lisible dans les documents, mais plus proposé dans la bibliothèque
+        self.passant = False      # plaque d'essai : les fils ont le droit de passer au-dessus
+        self.aussi = []
+        self.also = []            # autres catégories où le symbole apparaît aussi
+        self.stretch = None       # (paramètre, mini, maxi, pas[, taille d'un pas]) : la poignée allonge ce paramètre au lieu d'agrandir
         self.label_scale = 1.6    # taille du repère écrit dans le dessin (× taille normale)
+
+    def pins_for(self, params=None):
+        return self.pins_fn({**self.defaults(), **(params or {})}) if self.pins_fn else self.pins
 
     def defaults(self):
         return {spec[0]: spec[2] for spec in self.params}
@@ -148,7 +157,7 @@ for sid, nm, lt in (("amperemetre", "Ampèremètre", "A"), ("voltmetre", "Voltm�
         + t(20, 13.5, lt, 10, "bold"))
 add("jonction", "Point de jonction", E, 20, 20, '<circle cx="10" cy="10" r="1.8" fill="CC"/>')
 add("borne", "Borne", E, 20, 20, '<circle cx="10" cy="10" r="2.5"/>')
-add("masse", "Masse", E, 20, 20, '<path d="M10 0 V10 M3 10 H17 M3 10 L0 15 M10 10 L7 15 M17 10 L14 15"/>')
+add("masse_elec", "Masse", E, 20, 20, '<path d="M10 0 V10 M3 10 H17 M3 10 L0 15 M10 10 L7 15 M17 10 L14 15"/>')
 add("terre", "Terre", E, 20, 20, '<path d="M10 0 V8 M2 8 H18 M5 12 H15 M8 16 H12"/>')
 add("phase_neutre", "Alimentation (+ / L)", E, 20, 20, '<path d="M10 20 V8 M4 8 H16"/>' + t(10, 5, "+", 7))
 
@@ -2773,6 +2782,9 @@ from . import symbols_v130  # noqa: E402,F401
 from . import symbols_soins  # noqa: E402,F401
 from . import symbols_v132  # noqa: E402,F401
 from . import symbols_v134  # noqa: E402,F401
+from . import symbols_v135  # noqa: E402,F401
+from . import symbols_v135b  # noqa: E402,F401
+from . import symbols_v135c  # noqa: E402,F401
 
 # ---------------------------------------------------------------- repères et tailles par défaut
 DEFAULT_LABELS = {
@@ -2796,6 +2808,9 @@ DEFAULT_SCALES = {"conv_fibre": 1.5, "chassis_conv": 1.5, "switch_poe": 1.5, "ca
                   "pvt_panneau": 1.0, "pvt_regulateur": 1.0, "pvt_batterie": 1.0, "pvt_onduleur": 1.0}
 DEFAULT_SCALES.update(symbols_v134.SCALES)
 DEFAULT_LABELS.update(symbols_v134.LABELS)
+DEFAULT_LABELS.update(symbols_v135.LABELS)
+DEFAULT_LABELS.update(symbols_v135b.LABELS)
+DEFAULT_LABELS.update(symbols_v135c.LABELS)
 for _x in SYMBOLS:
     _x.default_label = DEFAULT_LABELS.get(_x.id, "")
     _x.default_scale = DEFAULT_SCALES.get(_x.id, 1.0)
@@ -2803,7 +2818,7 @@ for _x in SYMBOLS:
 # ---------------------------------------------------------------- bornes de connexion par défaut
 AUTO_PINS = {
     "npn": [(0, 20), (30, 0), (30, 40)], "pnp": [(0, 20), (30, 0), (30, 40)],
-    "jonction": [(10, 10)], "borne": [(10, 10)], "masse": [(10, 0)], "terre": [(10, 0)],
+    "jonction": [(10, 10)], "borne": [(10, 10)], "masse": [(10, 0)], "masse_elec": [(10, 0)], "terre": [(10, 0)],
     "phase_neutre": [(10, 20)], "entree": [(40, 10)], "sortie": [(0, 10)],
     "inter_manuel": [(0, 10), (40, 10)], "contact_tempo": [(0, 10), (40, 10)],
 }
@@ -2820,5 +2835,6 @@ for _s in SYMBOLS:
     elif _s.cat in (P,) or _s.kind == "real":
         _s.pins = []      # plans : on accroche les liaisons au centre (voir items.py)
 _s = None
+symbols_v135.classer()
 
 BY_ID = {s.id: s for s in SYMBOLS}

@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QComboBox, QPu
                                QRadioButton, QButtonGroup, QDialogButtonBox, QProgressDialog, QMessageBox, QGridLayout, QSizeGrip, QSizePolicy,
                                QApplication)
 
+from .items import readable
 from .i18n import T
 from . import translate as TR
 
@@ -194,6 +195,13 @@ class SettingsDialog(QDialog):
         self.accept()
 
 
+class Mark(QGraphicsRectItem):
+    """Cadre orange autour du texte lu : à l'écran seulement, jamais dans le PDF, l'impression ou une capture."""
+    def paint(self, p, opt, w=None):
+        if not getattr(self.scene(), "exporting", False):
+            super().paint(p, opt, w)
+
+
 class TranslateLens(QWidget):
     def __init__(self, mw):
         super().__init__(mw, Qt.Tool)
@@ -291,18 +299,109 @@ class TranslateLens(QWidget):
 
     # ---------------------------------------------------------- souris
     def eventFilter(self, obj, e):
+        if e.type() == QEvent.Leave and self.hl is not None and not self.pin.isChecked():
+            self.unmark()                                    # la souris quitte la page
         if self.isVisible() and e.type() == QEvent.MouseMove and not self.pin.isChecked():
             self.scene_pos = self.mw.view.mapToScene(e.position().toPoint())
-            self.timer.start()
+            if self.marked() and not self.hl.rect().contains(self.scene_pos):
+                self.unmark()                                # la souris a quitté le texte : le cadre orange s'efface
+            self.timer.start(600)
+        elif self.isVisible() and e.type() == QEvent.MouseButtonPress:
+            self.unmark()                                    # on travaille sur la page : plus de cadre
         return False
+
+    def marked(self):
+        try:
+            return self.hl is not None and self.hl.scene() is self.mw.scene and self.hl.isVisible()
+        except RuntimeError:                                 # page fermée entre-temps
+            self.hl = None
+            return False
+
+    def unmark(self):
+        if self.marked():
+            self.hl.hide()
+
+    def hover(self, gp=None):
+        """Souris au-dessus d'une zone de texte en cours d'écriture (gp), ou texte qui vient d'y changer (None)."""
+        if not self.isVisible() or self.pin.isChecked():
+            return
+        v = self.mw.view
+        if gp is not None:
+            self.scene_pos = v.mapToScene(v.viewport().mapFromGlobal(gp).toPoint())
+            self.timer.start(600)
+        elif self.scene_pos is not None and self.open_zone(self.scene_pos):
+            self.timer.start(1200)                       # on attend une pause dans la frappe
+
+    def open_zone(self, sp):
+        """Zone de texte ouverte en écriture sous ce point : (texte, rectangle), sinon None."""
+        ed = getattr(self.mw.view, "inline", None)
+        if ed is None or ed.done:
+            return None
+        r = self.mw.view.mapToScene(ed.edit.geometry()).boundingRect()
+        return (readable(ed.edit.code()).strip(), r) if r.contains(sp) else None
+
+    @staticmethod
+    def paragraph(it, txt, lp):
+        """Zone de texte très longue : seulement le paragraphe sous la souris."""
+        full = readable(txt).strip()
+        if len(full) <= 600 or "\n" not in txt:
+            return full, it.local_rect()
+        w = it.local_rect().width()
+        keep, y0 = it.d["text"], 0.0
+        paras = txt.split("\n")
+        try:
+            for k, para in enumerate(paras):
+                it.d["text"] = "\n".join(paras[:k + 1])
+                y1 = it.textbox_height(w) - it.TB_PAD
+                if lp.y() <= y1 or k == len(paras) - 1:
+                    if readable(para).strip():
+                        return readable(para).strip(), QRectF(0, y0, w, y1 - y0)
+                    return "", None
+                y0 = y1
+        finally:
+            it.d["text"] = keep
+
+    def item_text(self, it, sp):
+        """Texte écrit dans un élément de PDF DUO à cet endroit, et son rectangle de scène."""
+        d = it.d
+        t, lp = d.get("type"), it.mapFromScene(sp)
+        txt, r = "", it.local_rect()
+        words = lambda s: any(c.isalpha() for c in s)
+        if t == "text":
+            txt = readable(d.get("text")).strip()
+        elif t == "textbox":
+            txt, r = self.paragraph(it, d.get("text") or "", lp)
+        elif t == "table":
+            from . import table as TB
+            xs, ys = it.table_grid()
+            vals, hidden = TB.compute(d), TB.covered(d)
+            for (i, j), v in vals.items():
+                if (i, j) in hidden or not words(str(v)):
+                    continue
+                rs, cs = (d.get("spans") or {}).get(f"{i},{j}") or (1, 1)
+                box = QRectF(QPointF(xs[j], ys[i]), QPointF(xs[min(len(xs) - 1, j + cs)], ys[min(len(ys) - 1, i + rs)]))
+                if box.contains(lp):
+                    txt, r = readable(str(v)).strip(), box
+                    break
+        elif t == "node":
+            parts = [d.get("title"), d.get("school")] if d.get("shape") == "cartouche" else [d.get("text"), d.get("cond")]
+            txt = "\n".join(readable(q).strip() for q in parts if q and str(q).strip())
+            txt, r = (txt if words(txt) else ""), it.node_extra_rect()
+        elif str(t).startswith("field_") and isinstance(d.get("value"), str):
+            txt = d["value"].strip()
+        return (txt, it.mapRectToScene(r)) if txt else ("", None)
 
     def text_at(self, sp):
         """Texte sous le point (coordonnées de scène) et rectangle de scène correspondant."""
         mw = self.mw
+        zone = self.open_zone(sp)                             # zone de texte encore ouverte en écriture
+        if zone:
+            return zone
         for it in mw.scene.items(sp):                         # texte écrit dans PDF DUO
-            d = getattr(it, "d", None)
-            if isinstance(d, dict) and d.get("type") == "text" and d.get("text", "").strip():
-                return d["text"], it.sceneBoundingRect()
+            if isinstance(getattr(it, "d", None), dict) and it.isVisible():
+                txt, r = self.item_text(it, sp)
+                if txt:
+                    return txt, r
         if not mw.doc or not mw.page_items:
             return "", None
         i, x, y = mw.page_coords(sp)
@@ -326,7 +425,11 @@ class TranslateLens(QWidget):
         if self.scene_pos is None:
             return
         txt, r = self.text_at(self.scene_pos)
-        if not txt or txt == self.last_text:
+        if not txt:
+            self.unmark()
+            return
+        if txt == self.last_text and r is not None:          # déjà traduit : on montre seulement où il est
+            self.show_highlight(r)
             return
         self.show_highlight(r)
         self.show_zoom(r)
@@ -336,7 +439,7 @@ class TranslateLens(QWidget):
     def show_highlight(self, r):
         sc = self.mw.scene
         if self.hl is None or self.hl.scene() is not sc:
-            self.hl = QGraphicsRectItem()
+            self.hl = Mark()
             self.hl.setPen(QPen(QColor(255, 140, 0), 1.5))
             self.hl.setBrush(QBrush(QColor(255, 200, 0, 45)))
             self.hl.setZValue(1e6); self.hl.setAcceptedMouseButtons(Qt.NoButton)

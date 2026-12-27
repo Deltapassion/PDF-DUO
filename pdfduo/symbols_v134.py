@@ -43,13 +43,13 @@ _RED, _BLK, _PNK, _PUR, _DGR = "#d32f2f", "#212121", "#f8bbd0", "#7b1fa2", "#2e7
 
 def pin_color(lab, gpio):
     u = lab.upper()
-    if u in ("3V3", "5V", "VIN", "VBUS", "VSYS", "5V0", "VCC", "+"):
+    if u in ("3V3", "5V", "VIN", "VBUS", "VSYS", "5V0", "VCC", "+", "VBAT"):
         return _RED, "#ffffff"
     if u.startswith("GND") or u == "−":
         return _BLK, "#ffffff"
     if u in ("RST", "EN", "RUN", "3V3_EN"):
         return _PNK, "#000000"
-    if u in ("TX", "RX", "TX0", "RX0", "TX2", "RX2", "TXD", "RXD"):
+    if u.rstrip("0123456789 ") in ("TX", "RX", "TXD", "RXD"):
         return _PUR, "#ffffff"
     if u in ("VREF", "ADC_VREF"):
         return _DGR, "#ffffff"
@@ -58,6 +58,7 @@ def pin_color(lab, gpio):
 
 def _tag(x, y, w, lab, gpio, h=8.4, size=6.2):
     bg, fg = pin_color(lab, gpio)
+    size = min(7, (w - 2) / max(1, len(lab)) / 0.62)
     return rect(x, y - h / 2, w, h, bg, "#000000", 0.4, 1.2) + tx(x + w / 2, y + size * 0.36, lab, size, fg)
 
 

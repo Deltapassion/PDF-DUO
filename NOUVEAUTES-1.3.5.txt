@@ -1,0 +1,102 @@
+PDF DUO 1.3.5 — nouveautés et corrections
+
+• CORRIGÉ : copier (Ctrl+C) un élément faisait disparaître tous les autres éléments de la page. Copier, couper et
+  coller ne touchent plus au reste du schéma. La copie garde aussi l'ordre : un texte posé sur un rectangle rempli reste devant.
+• Liaisons automatiques sans court-circuit (outil Liaison)
+  - Une liaison ne passe plus le long d'un autre fil, ne tourne plus dessus et évite les bornes des autres appareils :
+    elle peut seulement croiser un fil à angle droit. Elle contourne les appareils quand il y a la place.
+  - Quand on déplace un appareil, les liaisons automatiques qui se retrouveraient sur un autre fil sont retracées.
+  - Deux liaisons qui partent de la même borne montrent un point de jonction là où elles se séparent.
+• Outil Fil assisté (case « Fil assisté » de la barre du haut, cochée au départ)
+  - Le fil contourne les appareils, ne touche jamais un autre fil et ne frôle plus les bornes des voisins.
+  - Un clic choisit un point de passage ; un clic sur une borne termine le fil ; un clic sur un fil fait une jonction.
+  - Maintenir Alt : tracé libre, comme avant.
+  - Schéma déjà emmêlé : menu Édition › Retracer les fils sans court-circuit (Ctrl+Alt+F), pour la sélection ou la page.
+• Grille : pas de 1,25 mm en plus de 1, 2,5 et 5 mm.
+• Fils et traits modifiables après leur création (outil Sélection, clic sur le fil)
+  - Rond bleu à chaque bout : allonger, raccourcir, ou raccorder à une autre borne.
+  - Petit carré au milieu d'un morceau : le déplacer. La longueur d'un fil droit se tape aussi dans Propriétés.
+• Grouper / Dissocier (boutons du haut, menu Édition, clic droit, panneau Propriétés ; Ctrl+Alt+G et Ctrl+Alt+U)
+  - Sélectionner plusieurs éléments puis Grouper : un clic prend tout le groupe, pour le déplacer ou le copier-coller.
+  - Les fils entre les appareils du groupe suivent sans se déformer. Double-clic : un seul élément du groupe.
+• Taille du texte
+  - Deux boutons A− et A+ dans la barre d'écriture, sous la zone de texte et dans la fenêtre de saisie.
+  - Sur la partie sélectionnée du texte, ou sur tout le texte si rien n'est sélectionné. La case « pt » aussi.
+• Caractères spéciaux : alternatif ∼, continu ⎓, terre ⏚, flèches, ∞, ×, ±, ≤, ≥, ≠, ÷, ½, exposants… sont insérés plus
+  grands et centrés sur la ligne ; la suite s'écrit à la taille normale. Lettres grecques et chiffres inchangés.
+  Un signe déjà posé dans un ancien document s'agrandit en le sélectionnant puis A+.
+• Trait : la petite flèche du bouton Trait choisit le type (continu, tirets, tirets courts, pointillés, petits points,
+  mixte). Les mêmes types sont dans la barre du haut et dans Propriétés, aussi pour les fils et les formes.
+• Surligneur : la petite flèche du bouton choisit la couleur (8 couleurs ou une autre), l'opacité (15 à 100 %) et la
+  largeur. Les réglages sont gardés, et modifiables ensuite dans Propriétés.
+• Symboles électriques
+  - Transformateur à deux cercles qui se chevauchent : simple, TBTS (secondaire isolé de la terre) et TBTP (secondaire
+    relié à la terre). Tensions du primaire et du secondaire modifiables dans Propriétés.
+  - Borne carrée seule (X1), avec son numéro au choix. Les fils touchent maintenant les bornes du bornier à 3 bornes.
+  - Verrouillage mécanique : on allonge les pointillés en tirant la poignée bleue, ou par la longueur dans Propriétés.
+  - Quatre nouvelles catégories : contacts et commande, borniers et plaques à bornes, protections,
+    alimentations et transformateurs. Les catégories favorites déjà choisies sont gardées.
+  - CORRIGÉ : contacts temporisés, NO et NF, travail (67-68, 55-56) et repos (57-58, 65-66). L'arc est creux du côté du
+    contact pour le travail, du côté opposé pour le repos. Nouvelles bobines : temporisée travail (carré avec croix) et
+    temporisée repos (carré noir).
+  - Borniers : nombre de bornes au choix (1 à 40) et numéros, dans Propriétés ou en tirant la poignée bleue.
+  - Alimentations avec bornes de raccordement : L N, L N PE, L N 24 V et bloc 230 V → 24 V continu ; neutre à gauche ou
+    à droite au choix.
+  - Triphasé / puissance : frein moteur à manque de courant, résistance de four seule ou triphasée (étoile, triangle,
+    6 bornes), variateurs de vitesse à entrée monophasée ou triphasée, démarreurs progressifs ATS 01N1 et ATS 01N2.
+  - Relais de sécurité XPS-AF : chaque borne numérotée se raccorde.
+  - Interrupteur-sectionneur général à poignée (QG), tripolaire et tétrapolaire.
+  - Repères de conducteurs pour schéma unifilaire : terre, neutre, trois conducteurs, trois + terre, phase + neutre + terre.
+  - CORRIGÉ : le symbole électrique « Masse » posait le dessin de la masse marquée (mécanique).
+  - Contacts de relais thermique redessinés (bilame), et version avec commande en F, en NF 95-96 et NO 97-98.
+  - Réseaux triphasés L1 L2 L3, L1 L2 L3 PE et L1 L2 L3 N PE : bornes rondes et tension du réseau modifiable.
+• Robotique : tout se raccorde
+  - Chaque broche des cartes est une borne : Arduino Uno et Nano, Raspberry Pi 4 / 5 (40 broches), Pico, micro:bit, ESP32
+    30 broches, ESP32-S3, ESP32-C5, écran tactile 4,3 pouces à ESP32-S3.
+  - Carte support pour ESP32, 30 ou 38 broches : S, V et G pour chaque broche.
+  - Une quarantaine de capteurs et accessoires avec des bornes nommées (VCC, GND, SIG…) : ultrasons, DHT, PIR, servomoteur, afficheurs,
+    LED, moteurs, lecteur RFID, clavier… et plaque d'essai dont chaque trou se raccorde.
+  - Automates programmables : carte relais 5 V, 1, 2, 4 ou 8 relais, avec NO, COM, NC et entrées IN.
+  - Les documents déjà faits gardent leurs anciens dessins ; replacer le symbole pour avoir la version raccordable.
+• Ma bibliothèque : vos propres symboles, ou ceux de votre entreprise, sans rien envoyer sur internet
+  - Sélectionner des éléments sur la page, clic droit › Ajouter à ma bibliothèque (Ctrl+Alt+B). Nom, catégorie, repère.
+  - Bornes : celles du dessin sont proposées ; un clic en pose une, un clic la retire, avec un nom facultatif (A1, 13, L…).
+    Les fils et les liaisons s'y raccordent comme sur les autres symboles.
+  - Une image (PNG, JPG…) ou un dessin SVG peut aussi devenir un symbole. La grille de câblage se voit par-dessus la photo ;
+    l'image se déplace et s'étire en largeur et en hauteur (carrés orange, ou taille en mm), la molette fait un zoom.
+  - Bornes sur une grille de 2,5, 1,25 ou 0,5 mm, ou libres. Maj + clic pose toute une rangée.
+  - « Caler l'image sur la grille » : on pose les bornes juste sur celles de la photo, PDF DUO étire un peu l'image pour
+    qu'elles tombent toutes sur la grille. Les fils arrivent alors droits sur les vraies bornes.
+  - Dossier partagé : un dossier du réseau interne donne les mêmes symboles à tous les postes de l'entreprise.
+  - Exporter / importer toute la bibliothèque en un seul fichier (.duobib), par exemple sur clé USB.
+  - Modifier ou supprimer : clic droit sur le symbole dans la bibliothèque. Pour changer son dessin : clic droit sur le
+    symbole posé › Décomposer, puis l'ajouter à nouveau sous le même nom. PDF DUO propose de
+    mettre à jour les exemplaires déjà posés dans le document ouvert, avec leurs fils ; les autres documents ne changent pas.
+  - Confidentialité : un PDF enregistré normalement reste modifiable et contient les symboles utilisés ; PDF DUO le
+    rappelle. Pour l'envoyer à l'extérieur : Fichier › Exporter un PDF final (aplati, non modifiable).
+• Loupe de traduction : le cadre orange s'efface dès que la souris quitte le texte. Elle lit aussi les zones de texte, même pendant qu'on y écrit, les cases de tableau, les textes des
+  GRAFCET et organigrammes et les champs remplis. Les paragraphes restent séparés dans la traduction ; dans une très longue
+  zone, elle traduit le paragraphe sous la souris.
+• Tableaux : on écrit directement dans la case (double-clic), comme dans un tableur
+  - Entrée : case du dessous ; Tab : case de droite ; Échap : annuler ; un clic passe à une autre case.
+  - « = » commence une formule : SOMME, MOYENNE, MIN, MAX, PRODUIT, NB, √ et ARRONDI sont proposées, le résultat s'affiche
+    aussitôt. Un clic sur une case, ou un glisser sur plusieurs, les écrit dans la formule. « Ce n'est pas une formule »
+    garde le texte tel quel.
+  - Lignes, colonnes, fusion et couleurs : clic droit › Modifier le tableau.
+• Graphiques à partir d'un tableau : clic droit sur le tableau › Créer un graphique (Ctrl+Alt+D)
+  - Barres verticales ou horizontales, lignes, lignes avec points, nuage de points X, Y et points reliés.
+  - On choisit les cases à représenter, les titres, les limites des axes et les couleurs, avec un aperçu immédiat.
+  - Le graphique suit le tableau quand une valeur change. Double-clic pour le modifier. Il reste net dans le PDF.
+• Conducteur de terre : le fil vert/jaune a vraiment deux couleurs qui se suivent, bien visibles à l'écran et dans le PDF.
+  Valable pour les outils Fil, Liaison, Trait, Flèche, Crayon et Fil volant, et pour les traits en tirets ou mixtes.
+• PDF interactifs
+  - Zone signature : un cadre à signer à la main (souris, stylet, doigt), sans la flèche rouge d'Acrobat. Double-clic dans
+    PDF DUO pour signer, aussi dans un PDF final reçu. Dans Firefox : bouton Ajouter une
+    signature, en haut à droite ; dans Acrobat Reader : Remplir et signer. La signature avec certificat reste possible, au choix.
+  - Liste déroulante : un choix par ligne (les virgules sont permises : 2,5 mm²), réponse de départ, réponse libre possible ;
+    un clic sur la flèche ouvre la liste.
+  - Tous les champs sont aussi dans le menu Insertion › Champs à remplir.
+• Réglages communs à CÂBLE DUO et LUX DUO (menu Réglages) : thèmes Automatique, Clair, Sombre, Ardoise, Bleu nuit, Sable,
+  Forêt et Contraste élevé ; couleur des boutons, fond, panneaux, bandeau du haut, papier ; taille du texte, coins, relief.
+• Menus : Fichier et les autres menus sont maintenant à gauche, les icônes à droite.
+• Toutes ces nouveautés sont traduites dans les 12 langues de l'interface.

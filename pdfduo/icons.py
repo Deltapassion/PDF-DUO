@@ -10,6 +10,15 @@ P = {
     "text": '<path d="M5 5 H19 M12 5 V20 M9 20 H15"/>',
     "textbox": '<rect x="3" y="4" width="18" height="16" rx="1.5" stroke-dasharray="2.5 1.8"/><path d="M7.5 8.5 H16.5 M12 8.5 V16"/>',
     "line": '<path d="M4 20 L20 4"/>',
+    "line_dash": '<path d="M4 20 L20 4" stroke-dasharray="4.4 3.4" stroke-width="2"/>',
+    "line_short": '<path d="M4 20 L20 4" stroke-dasharray="2.2 3.2" stroke-width="2.2"/>',
+    "line_dot": '<path d="M4 20 L20 4" stroke-dasharray="0.1 4.4" stroke-width="2.6"/>',
+    "line_fine": '<path d="M4 20 L20 4" stroke-dasharray="0.1 2.8" stroke-width="1.7"/>',
+    "line_dashdot": '<path d="M4 20 L20 4" stroke-dasharray="5 3.4 0.1 3.4" stroke-width="2"/>',
+    "group": '<path d="M3 6 V3 H6 M18 3 H21 V6 M21 18 V21 H18 M6 21 H3 V18"/><rect x="6" y="6" width="8" height="8" rx="1"/>'
+             '<rect x="10" y="10" width="8" height="8" rx="1" fill="CC" fill-opacity=".45"/>',
+    "ungroup": '<rect x="2.5" y="2.5" width="8" height="8" rx="1"/><rect x="13.5" y="13.5" width="8" height="8" rx="1" fill="CC" '
+               'fill-opacity=".45"/><path d="M14 10 L19 5 M15 4.6 H19.4 V9 M10 14 L5 19 M9 19.4 H4.6 V15" stroke-width="1.4"/>',
     "arrow": '<path d="M4 20 L19 5 M11 5 H19 V13"/>',
     "wire": '<path d="M3 17 H10 V7 H21"/><circle cx="3" cy="17" r="1.6" fill="CC"/><circle cx="21" cy="7" r="1.6" fill="CC"/>',
     "link": '<rect x="2" y="9" width="5" height="6" rx="1"/><rect x="17" y="9" width="5" height="6" rx="1"/>'
@@ -17,7 +26,7 @@ P = {
     "rect": '<rect x="4" y="6" width="16" height="12" rx="1.5"/>',
     "ellipse": '<ellipse cx="12" cy="12" rx="8.5" ry="6.5"/>',
     "freehand": '<path d="M3 17 C6 8, 9 8, 10 13 S15 19, 17 11 S20 6, 21 8"/>',
-    "highlight": '<path d="M14 4 L20 10 L11 19 L5 19 L5 13 Z M5 19 L3 21" /><path d="M3 22 H21" stroke-width="3" opacity=".5"/>',
+    "highlight": '<path d="M14 4 L20 10 L11 19 L5 19 L5 13 Z M5 19 L3 21" /><path d="M3 22 H21" stroke="AC" stroke-width="3.6"/>',
     "wall": '<path d="M3 5 H21 V19 H3 Z" stroke-width="1"/><path d="M3 5 H21 V19 H3 Z" stroke-width="4" opacity=".55"/>',
     "dim": '<path d="M3 12 H21 M3 8 V16 M21 8 V16 M5 10 L7 14 M17 10 L19 14"/>',
     "capture": '<path d="M3 8 V3 H8 M16 3 H21 V8 M21 16 V21 H16 M8 21 H3 V16"/><circle cx="12" cy="12" r="3.5"/>',
@@ -53,13 +62,13 @@ P = {
 }
 
 
-def icon(name, color="#333333", size=24):
+def icon(name, color="#333333", size=24, accent=None):
     body = P.get(name)
     if body is None:
         return QIcon()
     svg = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24">'
            f'<g fill="none" stroke="{color}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'
-           f'{body.replace("CC", color)}</g></svg>')
+           f'{body.replace("CC", color).replace("AC", accent or color)}</g></svg>')
     r = QSvgRenderer(QByteArray(svg.encode()))
     ic = QIcon()
     for s in (size, size * 2):

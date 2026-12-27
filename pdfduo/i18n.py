@@ -4208,3 +4208,8 @@ for _l, _m in _HF.items():
 from .i18n_v134 import DATA as _V134  # noqa: E402
 for _l, _m in _V134.items():
     TR.setdefault(_l, {}).update(_m)
+
+# ---------------------------------------------------------------- 1.3.5 : tailles de texte, groupes, surligneur, symboles
+from .i18n_v135 import DATA as _V135  # noqa: E402
+for _l, _m in _V135.items():
+    TR.setdefault(_l, {}).update(_m)
