@@ -193,7 +193,7 @@
     if ("IntersectionObserver" in window) new IntersectionObserver(function (es) { inView = es[0].isIntersecting; auto(); }, { threshold: .35 }).observe(c3);
     addEventListener("resize", layout);
     layout();
-    return { cards: cards, refresh: function () { o.onFront(front); } };
+    return { cards: cards, go: go, refresh: function () { o.onFront(front); } };
   }
   function zoom(src, title) { var lb = $("lb"), im = lb.querySelector("img"); im.src = src; im.alt = title; lb.querySelector("figcaption").textContent = title; lb.classList.add("on"); }
   $("lb").onclick = function () { this.classList.remove("on"); };
@@ -203,7 +203,7 @@
   // capture absente dans une langue : version anglaise
   document.addEventListener("error", function (e) { var m = e.target.tagName === "IMG" && /captures\/site\/(?!en-)[a-z]{2}-/.exec(e.target.src); if (m) e.target.src = e.target.src.replace(/site\/[a-z]{2}-/, "site/en-"); }, true);
   var SHOTS = [].slice.call(document.querySelectorAll("#shotList li"));
-  function shotSrc(i, l) { var n = SHOTS[i].dataset.shot; return "captures/" + (n[0] === "*" ? n.slice(1) : "site/" + (l || lang) + "-" + n) + ".jpg"; }
+  function shotSrc(i, l) { var n = SHOTS[i].dataset.shot; return "captures/" + (n[0] === "*" ? n.slice(1) + ".jpg?v=135" : "site/" + (l || lang) + "-" + n + ".jpg"); }
   function shotT(i) { return SHOTS[i].querySelector("b").textContent; }
   var suite = null, capT, shots = coverSwitch({
     root: $("s3"), dots: $("s3dots"), n: SHOTS.length, start: 0, ratio: 860 / 1440, bar: 24, part: .56, max: 820, label: shotT,
@@ -224,9 +224,32 @@
     if (suite) suite.cards.forEach(function (f, i) { if (APPS[i].id === SELF) f.querySelectorAll("img.shot").forEach(function (im) { im.src = appSrc(APPS[i]); }); });
   }
 
+  /* ---------- les bibliothèques de symboles : une planche par famille ; les étiquettes amènent la planche au centre */
+  var PL = window.PLANCHES || [], plates = null, plT, chips = [].slice.call(document.querySelectorAll("#libs .chip[data-p]"));
+  function plSrc(i) { return "captures/planches/" + PL[i].id + ".jpg"; }
+  function plTitle(i) { return PL[i].t[lang] || PL[i].t.en; }
+  function plNames(i) { return PL[i].n[lang] || PL[i].n.en; }
+  if (PL.length) plates = coverSwitch({
+    root: $("b3"), dots: $("b3dots"), n: PL.length, start: 0, ratio: 860 / 1440, bar: 0, part: .54, max: 780, label: plTitle,
+    face: function (i) { return '<div class="c3-shot"><img class="shot" src="' + plSrc(i) + '" alt="" draggable="false" loading="lazy"></div><div class="c3-dim"></div>'; },
+    onFront: function (i) {
+      var c = $("plCap"); c.classList.add("fade"); clearTimeout(plT);
+      plT = setTimeout(function () { c.querySelector("h3").textContent = plTitle(i); c.querySelector("p").textContent = plNames(i); c.classList.remove("fade"); }, REDUCE ? 0 : 160);
+      chips.forEach(function (h) { h.classList.toggle("on", h.dataset.p === PL[i].id); });
+    },
+    onZoom: function (i) { zoom(plSrc(i), plTitle(i)); }
+  });
+  chips.forEach(function (h) {
+    var i = PL.map(function (p) { return p.id; }).indexOf(h.dataset.p); if (i < 0) return;
+    h.tabIndex = 0; h.setAttribute("role", "button");
+    h.onclick = function () { plates.go(i); $("b3").scrollIntoView({ behavior: REDUCE ? "auto" : "smooth", block: "center" }); };
+    h.onkeydown = function (e) { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); h.onclick(); } };
+  });
+  function platesLang() { if (!plates) return; [].forEach.call($("b3dots").children, function (b, i) { b.setAttribute("aria-label", plTitle(i)); }); plates.refresh(); }
+
   /* ---------- les logiciels de la suite DUO */
   // pour PDF DUO, la capture locale (toujours à jour) remplace celle du portail
-  function appSrc(a) { return a.id === SELF ? "captures/interface-schema.jpg" : IMG + a.id + "-1.jpg"; }
+  function appSrc(a) { return a.id === SELF ? "captures/interface-schema.jpg?v=135" : IMG + a.id + "-1.jpg"; }
   suite = coverSwitch({
     root: $("c3"), dots: $("c3dots"), n: N, start: Math.max(0, APPS.map(function (a) { return a.id; }).indexOf(SELF)), ratio: .62, part: .4, max: 560,
     label: function (i) { return APPS[i].name; }, cls: function (i) { return APPS[i].photo ? " photo" : ""; },
@@ -268,7 +291,7 @@
     lang = S.strings[l] ? l : "fr";
     document.querySelectorAll("[data-s]").forEach(function (e) { e.textContent = t(e.dataset.s); });
     var fa = document.querySelector("#footApps .all"); if (fa) fa.textContent = "◎ " + t("a_h");
-    shotsLang(); suite.refresh(); rotI = 0; typeRot();
+    shotsLang(); platesLang(); suite.refresh(); rotI = 0; typeRot();
   }
   document.addEventListener("sitelang", function (e) { setLang(e.detail); });
   setLang(document.documentElement.lang || "fr");

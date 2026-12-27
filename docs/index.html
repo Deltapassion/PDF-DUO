@@ -352,6 +352,13 @@ h1 .d{color:#8fd0ff;letter-spacing:.14em;-webkit-text-stroke:2px #fff;paint-orde
 [dir=rtl] #wires{transform:scaleX(-1)}
 .title h1{direction:ltr}
 [hidden]{display:none!important}
+#bibliotheques{overflow:hidden}
+#bibliotheques::before{background:linear-gradient(180deg,rgba(12,18,25,.92) 0%,rgba(12,18,25,.6) 38%,rgba(12,18,25,.86) 58%,rgba(12,18,25,.93) 100%)}
+#plCap{text-shadow:0 1px 8px rgba(0,0,0,.7)}
+#libs{justify-content:center;margin-top:30px}
+.chip[data-p]{cursor:pointer;transition:background .2s,border-color .2s,transform .2s}
+.chip[data-p]:hover,.chip[data-p]:focus-visible{border-color:#62b8f2;transform:translateY(-2px)}
+#libs .chip.on{background:#1d6fb0;border-color:#8fd0ff;color:#fff}
 .dlc .badge span{color:inherit;font-size:inherit}
 [dir=rtl] nav .brand{margin-right:0;margin-left:auto}
 @media (max-width:820px){.sdots{bottom:36px}html{scroll-padding-top:34px}}
@@ -539,30 +546,26 @@ h1 .d{color:#8fd0ff;letter-spacing:.14em;-webkit-text-stroke:2px #fff;paint-orde
   <div class="wrap">
     <h2><span data-i="h2b">Plus de 900 symboles prêts à poser</span></h2>
     <p class="sub"><span data-i="subb">Dessinés d'après les fiches utilisées en lycée professionnel (MELEC, CIEL, prothésiste dentaire, logistique…), et complétés au fil des retours d'un enseignant.</span></p>
-    <div class="libs" style="margin-bottom:34px">
-      <span class="chip"><span data-i="k1">Électricité – schémas</span></span><span class="chip"><span data-i="k2">Triphasé / puissance</span></span>
-      <span class="chip"><span data-i="k3">Tableau / protection</span></span><span class="chip"><span data-i="k4">Domestique (schéma développé)</span></span>
-      <span class="chip"><span data-i="k5">Plan électrique – logement</span></span><span class="chip"><span data-i="k6">Architecture</span></span>
-      <span class="chip"><span data-i="k7">Fonctions logiques / logigramme</span></span><span class="chip">GRAFCET</span>
-      <span class="chip"><span data-i="k9">Algorigramme</span></span><span class="chip"><span data-i="k10">Carte mentale</span></span>
-      <span class="chip"><span data-i="k11">Réseau informatique (CIEL)</span></span><span class="chip">Pneumatique ISO 1219</span>
-      <span class="chip"><span data-i="k13">Aéronautique – câblage</span></span><span class="chip"><span data-i="k14">Appareils de mesure</span></span>
-      <span class="chip"><span data-i="k15">Chimie (verrerie)</span></span><span class="chip"><span data-i="k16">Optique</span></span><span class="chip"><span data-i="k17">Mécanique</span></span>
-      <span class="chip"><span data-i="k18">Énergie solaire (site isolé)</span></span><span class="chip"><span data-i="k19">Organigramme d'entreprise</span></span><span class="chip"><span data-i="k20">Prévention électrique : EPI, EIS, ECS</span></span><span class="chip"><span data-i="k26">Travail en hauteur : échafaudage, nacelles</span></span><span class="chip"><span data-i="k21">Manutention, logistique, produits dangereux</span></span><span class="chip"><span data-i="k22">Prothésiste dentaire</span></span><span class="chip"><span data-i="k23">Outils : électricien, mécanicien, réseau (RJ45)</span></span><span class="chip"><span data-i="k27">Gestes qui sauvent</span></span><span class="chip"><span data-i="k28">Biologie de base</span></span><span class="chip"><span data-i="k29">Robotique : Arduino, Raspberry Pi, micro:bit</span></span><span class="chip"><span data-i="k30">Sécurité incendie et évacuation</span></span><span class="chip"><span data-i="k31">Équipements industriels à états réglables</span></span><span class="chip"><span data-i="k32">Habitat : GTL, chauffage, éclairage, recharge</span></span><span class="chip"><span data-i="k33">Métiers de la sécurité</span></span><span class="chip"><span data-i="k35">Correcteur orthographique en 11 langues</span></span><span class="chip"><span data-i="k34">★ Favoris dans la bibliothèque</span></span><span class="chip"><span data-i="k24">Tableaux avec calculs (+ − × ÷ √)</span></span><span class="chip"><span data-i="k25">Calculatrice scientifique et graphique</span></span>
-      <span class="chip"><span data-i="k36">Soins infirmiers, trousse de secours</span></span><span class="chip"><span data-i="k37">Cuisine et service en salle</span></span><span class="chip"><span data-i="k38">Couture</span></span><span class="chip"><span data-i="k39">Structure réseau (baies, VLAN)</span></span><span class="chip"><span data-i="k40">Borniers et bornes</span></span>
-    </div>
-    <div class="plates">
-      <img src="captures/planche-4.png" alt="Planche triphasé et puissance" loading="lazy">
-      <img src="captures/planche-12.png" alt="Planche pneumatique" loading="lazy">
-      <img src="captures/planche-8.png" alt="Planche appareils de mesure" loading="lazy">
-      <img src="captures/planche-13.png" alt="Planche aéronautique" loading="lazy">
-      <img src="captures/planche-14.png" alt="Planche prévention électrique, travail en hauteur et manutention" loading="lazy">
-      <img src="captures/planche-15.png" alt="Planche sécurité, produits dangereux et logistique" loading="lazy">
-      <img src="captures/planche-16.png" alt="Planche prothésiste dentaire et outils" loading="lazy">
-      <img src="captures/planche-17.png" alt="Planche gestes qui sauvent et biologie" loading="lazy">
-      <img src="captures/planche-18.png" alt="Planche robotique et sécurité incendie" loading="lazy">
-      <img src="captures/planche-19.png" alt="Planche équipements industriels et habitat" loading="lazy">
-      <img src="captures/planche-20.png" alt="Planche métiers de la sécurité" loading="lazy">
+  </div>
+  <div class="c3" id="b3" tabindex="0" role="region" aria-label="PDF DUO">
+    <div class="c3-scene"><div class="c3-ring"></div></div>
+    <div class="c3-floor"></div>
+    <button class="c3-nav prev" type="button" aria-label="‹">‹</button><button class="c3-nav next" type="button" aria-label="›">›</button>
+  </div>
+  <div class="wrap c3-under">
+    <div class="shotcap" id="plCap" aria-live="polite"><h3></h3><p></p></div>
+    <div class="c3-dots" id="b3dots"></div><p class="c3-hint"><span data-i="shint">Faites glisser · cliquez sur l'image du centre pour l'agrandir</span></p>
+    <div class="libs" id="libs">
+      <span class="chip" data-p="schemas"><span data-i="k1">Électricité – schémas</span></span><span class="chip" data-p="triphase"><span data-i="k2">Triphasé / puissance</span></span>
+      <span class="chip" data-p="protections"><span data-i="k3">Tableau / protection</span></span><span class="chip" data-p="schemas"><span data-i="k4">Domestique (schéma développé)</span></span>
+      <span class="chip" data-p="logement"><span data-i="k5">Plan électrique – logement</span></span><span class="chip" data-p="architecture"><span data-i="k6">Architecture</span></span>
+      <span class="chip" data-p="logique"><span data-i="k7">Fonctions logiques / logigramme</span></span><span class="chip" data-p="grafcet">GRAFCET</span>
+      <span class="chip" data-p="grafcet"><span data-i="k9">Algorigramme</span></span><span class="chip"><span data-i="k10">Carte mentale</span></span>
+      <span class="chip" data-p="reseau"><span data-i="k11">Réseau informatique (CIEL)</span></span><span class="chip" data-p="pneumatique">Pneumatique ISO 1219</span>
+      <span class="chip" data-p="aeronautique"><span data-i="k13">Aéronautique – câblage</span></span><span class="chip" data-p="mesure"><span data-i="k14">Appareils de mesure</span></span>
+      <span class="chip" data-p="chimie"><span data-i="k15">Chimie (verrerie)</span></span><span class="chip" data-p="optique"><span data-i="k16">Optique</span></span><span class="chip" data-p="optique"><span data-i="k17">Mécanique</span></span>
+      <span class="chip" data-p="solaire"><span data-i="k18">Énergie solaire (site isolé)</span></span><span class="chip"><span data-i="k19">Organigramme d'entreprise</span></span><span class="chip" data-p="prevention"><span data-i="k20">Prévention électrique : EPI, EIS, ECS</span></span><span class="chip" data-p="prevention"><span data-i="k26">Travail en hauteur : échafaudage, nacelles</span></span><span class="chip" data-p="logistique"><span data-i="k21">Manutention, logistique, produits dangereux</span></span><span class="chip" data-p="dentaire"><span data-i="k22">Prothésiste dentaire</span></span><span class="chip" data-p="outils"><span data-i="k23">Outils : électricien, mécanicien, réseau (RJ45)</span></span><span class="chip" data-p="secours"><span data-i="k27">Gestes qui sauvent</span></span><span class="chip" data-p="biologie"><span data-i="k28">Biologie de base</span></span><span class="chip" data-p="robotique"><span data-i="k29">Robotique : Arduino, Raspberry Pi, micro:bit</span></span><span class="chip" data-p="incendie"><span data-i="k30">Sécurité incendie et évacuation</span></span><span class="chip" data-p="industrie"><span data-i="k31">Équipements industriels à états réglables</span></span><span class="chip" data-p="industrie"><span data-i="k32">Habitat : GTL, chauffage, éclairage, recharge</span></span><span class="chip" data-p="securite"><span data-i="k33">Métiers de la sécurité</span></span><span class="chip"><span data-i="k35">Correcteur orthographique en 11 langues</span></span><span class="chip"><span data-i="k34">★ Favoris dans la bibliothèque</span></span><span class="chip"><span data-i="k24">Tableaux avec calculs (+ − × ÷ √)</span></span><span class="chip"><span data-i="k25">Calculatrice scientifique et graphique</span></span>
+      <span class="chip" data-p="soins"><span data-i="k36">Soins infirmiers, trousse de secours</span></span><span class="chip" data-p="cuisine"><span data-i="k37">Cuisine et service en salle</span></span><span class="chip" data-p="couture"><span data-i="k38">Couture</span></span><span class="chip" data-p="reseau"><span data-i="k39">Structure réseau (baies, VLAN)</span></span><span class="chip" data-p="triphase"><span data-i="k40">Borniers et bornes</span></span>
     </div>
   </div>
 </section>
@@ -794,8 +797,9 @@ h1 .d{color:#8fd0ff;letter-spacing:.14em;-webkit-text-stroke:2px #fff;paint-orde
   });
 })();
 </script>
-<script src="suite-duo.js"></script>
-<script src="site-anim.js"></script>
+<script src="suite-duo.js?v=1352"></script>
+<script src="planches.js?v=1352"></script>
+<script src="site-anim.js?v=1352"></script>
 <script data-goatcounter="https://deltapassion.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>
 </body>
 </html>
